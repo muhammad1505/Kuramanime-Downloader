@@ -1,0 +1,215 @@
+package com.kuramanime.downloader.ui
+
+import android.net.Uri
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.kuramanime.downloader.AppContainer
+import com.kuramanime.downloader.R
+import com.kuramanime.downloader.ui.navigation.KuramaDestination
+import com.kuramanime.downloader.ui.screens.about.AboutScreen
+import com.kuramanime.downloader.ui.screens.anime.AnimeDetailScreen
+import com.kuramanime.downloader.ui.screens.downloads.DownloadsScreen
+import com.kuramanime.downloader.ui.screens.episode.EpisodeLinksScreen
+import com.kuramanime.downloader.ui.screens.failed.FailedQueueScreen
+import com.kuramanime.downloader.ui.screens.history.HistoryScreen
+import com.kuramanime.downloader.ui.screens.home.HomeScreen
+import com.kuramanime.downloader.ui.screens.logs.LogsScreen
+import com.kuramanime.downloader.ui.screens.more.MoreScreen
+import com.kuramanime.downloader.ui.screens.search.SearchScreen
+import com.kuramanime.downloader.ui.screens.settings.SettingsScreen
+import com.kuramanime.downloader.ui.screens.stats.StatsScreen
+import com.kuramanime.downloader.ui.screens.subscriptions.SubscriptionsScreen
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun KuramaApp(container: AppContainer) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = KuramaDestination.fromRoute(backStackEntry?.destination?.route)
+    val isHome = currentDestination?.route == KuramaDestination.Home.route
+
+    fun navigate(destination: KuramaDestination) {
+        if (destination.isTopLevel) {
+            navController.navigate(destination.route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        } else {
+            navController.navigate(destination.route) { launchSingleTop = true }
+        }
+    }
+
+    fun openAnime(animeUrl: String) {
+        navController.navigate("anime?url=${Uri.encode(animeUrl)}") {
+            launchSingleTop = true
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    if (isHome) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.app_brand_name),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = stringResource(R.string.app_brand_subtitle),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else {
+                        Text(stringResource(currentDestination?.titleRes ?: R.string.app_name))
+                    }
+                },
+                navigationIcon = {
+                    if (currentDestination != null && !currentDestination.isTopLevel) {
+                        IconButton(onClick = { navController.navigateUp() }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_back),
+                                contentDescription = stringResource(R.string.action_back)
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    if (isHome) {
+                        IconButton(onClick = { navigate(KuramaDestination.Search) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_search),
+                                contentDescription = stringResource(R.string.nav_search)
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                KuramaDestination.topLevel.forEach { destination ->
+                    NavigationBarItem(
+                        selected = currentDestination?.route == destination.route,
+                        onClick = { navigate(destination) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(destination.iconRes),
+                                contentDescription = null
+                            )
+                        },
+                        label = { Text(stringResource(destination.titleRes)) }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = KuramaDestination.Home.route,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            composable(KuramaDestination.Home.route) {
+                HomeScreen(
+                    container = container,
+                    onNavigate = { navigate(it) },
+                    onOpenAnime = { animeUrl -> openAnime(animeUrl) }
+                )
+            }
+            composable(KuramaDestination.Search.route) {
+                SearchScreen(
+                    container = container,
+                    onOpenAnime = { animeUrl -> openAnime(animeUrl) }
+                )
+            }
+            composable(
+                route = KuramaDestination.AnimeDetail.route,
+                arguments = listOf(navArgument("url") { type = NavType.StringType })
+            ) { entry ->
+                AnimeDetailScreen(
+                    container = container,
+                    animeUrl = entry.arguments?.getString("url").orEmpty(),
+                    onOpenEpisode = { episode, title ->
+                        navController.navigate(
+                            "episode?url=${Uri.encode(episode.url)}" +
+                                "&title=${Uri.encode(title)}&ep=${episode.number}"
+                        ) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+            composable(
+                route = KuramaDestination.EpisodeLinks.route,
+                arguments = listOf(
+                    navArgument("url") { type = NavType.StringType },
+                    navArgument("title") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("ep") {
+                        type = NavType.StringType
+                        defaultValue = "0"
+                    }
+                )
+            ) { entry ->
+                EpisodeLinksScreen(
+                    container = container,
+                    episodeUrl = entry.arguments?.getString("url").orEmpty(),
+                    animeTitle = entry.arguments?.getString("title").orEmpty(),
+                    episodeNumber = entry.arguments?.getString("ep")?.toIntOrNull() ?: 0
+                )
+            }
+            composable(KuramaDestination.Downloads.route) { DownloadsScreen(container = container) }
+            composable(KuramaDestination.Subscriptions.route) {
+                SubscriptionsScreen(container = container)
+            }
+            composable(KuramaDestination.More.route) { MoreScreen(onNavigate = { navigate(it) }) }
+            composable(KuramaDestination.History.route) { HistoryScreen(container = container) }
+            composable(KuramaDestination.FailedQueue.route) {
+                FailedQueueScreen(container = container)
+            }
+            composable(KuramaDestination.Stats.route) { StatsScreen(container = container) }
+            composable(KuramaDestination.Logs.route) { LogsScreen(container = container) }
+            composable(KuramaDestination.Settings.route) {
+                SettingsScreen(container = container, onNavigate = { navigate(it) })
+            }
+            composable(KuramaDestination.About.route) {
+                AboutScreen(logFilePath = container.logRepository.logFilePath)
+            }
+        }
+    }
+}

@@ -1,0 +1,43 @@
+package com.kuramanime.downloader
+
+import android.content.Context
+import com.kuramanime.downloader.data.local.KuramaDatabase
+import com.kuramanime.downloader.data.log.FileLogger
+import com.kuramanime.downloader.data.log.LogRepository
+import com.kuramanime.downloader.data.preferences.SettingsRepository
+import com.kuramanime.downloader.data.remote.EpisodeLinkLoader
+import com.kuramanime.downloader.data.remote.KuramaHttpClient
+import com.kuramanime.downloader.data.repository.AnimeRepository
+import com.kuramanime.downloader.data.repository.DashboardRepository
+import com.kuramanime.downloader.data.repository.DownloadRepository
+import com.kuramanime.downloader.data.repository.HistoryRepository
+import com.kuramanime.downloader.data.repository.SubscriptionRepository
+import com.kuramanime.downloader.downloader.DownloadEngine
+
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    val logger = FileLogger(appContext)
+    val database = KuramaDatabase.create(appContext)
+    val settingsRepository = SettingsRepository(appContext)
+    val httpClient = KuramaHttpClient()
+    val episodeLinkLoader = EpisodeLinkLoader(httpClient)
+    val animeRepository = AnimeRepository(httpClient, episodeLinkLoader, logger)
+    val downloadEngine = DownloadEngine(
+        context = appContext,
+        client = httpClient.client,
+        downloadDao = database.downloadDao(),
+        historyDao = database.historyDao(),
+        settingsRepository = settingsRepository,
+        logger = logger
+    )
+    val downloadRepository = DownloadRepository(database.downloadDao(), downloadEngine)
+    val subscriptionRepository = SubscriptionRepository(database.subscriptionDao())
+    val historyRepository = HistoryRepository(database.historyDao())
+    val dashboardRepository = DashboardRepository(
+        subscriptionDao = database.subscriptionDao(),
+        downloadDao = database.downloadDao(),
+        historyDao = database.historyDao()
+    )
+    val logRepository = LogRepository(logger)
+}

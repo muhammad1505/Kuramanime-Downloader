@@ -1,0 +1,87 @@
+package com.kuramanime.downloader.ui.navigation
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import com.kuramanime.downloader.R
+
+sealed class KuramaDestination(
+    val route: String,
+    @StringRes val titleRes: Int,
+    @DrawableRes val iconRes: Int,
+    val isTopLevel: Boolean = false
+) {
+    data object Home : KuramaDestination("home", R.string.nav_home, R.drawable.ic_home, true)
+    data object Search : KuramaDestination("search", R.string.nav_search, R.drawable.ic_search)
+    data object Downloads : KuramaDestination(
+        "downloads",
+        R.string.nav_downloads,
+        R.drawable.ic_download,
+        true
+    )
+    data object Subscriptions : KuramaDestination(
+        "subscriptions",
+        R.string.nav_subscriptions,
+        R.drawable.ic_subscriptions,
+        true
+    )
+    data object More : KuramaDestination("more", R.string.nav_more, R.drawable.ic_more)
+    data object AnimeDetail : KuramaDestination(
+        "anime?url={url}",
+        R.string.title_anime_detail,
+        R.drawable.ic_search
+    )
+    data object EpisodeLinks : KuramaDestination(
+        "episode?url={url}&title={title}&ep={ep}",
+        R.string.title_episode_links,
+        R.drawable.ic_download
+    )
+    data object History : KuramaDestination(
+        "history",
+        R.string.title_history,
+        R.drawable.ic_history,
+        true
+    )
+    data object FailedQueue : KuramaDestination(
+        "failed_queue",
+        R.string.title_failed,
+        R.drawable.ic_failed
+    )
+    data object Stats : KuramaDestination("stats", R.string.title_stats, R.drawable.ic_stats)
+    data object Logs : KuramaDestination("logs", R.string.title_logs, R.drawable.ic_logs)
+    data object Settings : KuramaDestination(
+        "settings",
+        R.string.title_settings,
+        R.drawable.ic_settings,
+        true
+    )
+    data object About : KuramaDestination("about", R.string.title_about, R.drawable.ic_about)
+
+    companion object {
+        val topLevel: List<KuramaDestination> = listOf(
+            Home,
+            Downloads,
+            History,
+            Subscriptions,
+            Settings
+        )
+
+        val all: List<KuramaDestination> = listOf(
+            Home,
+            Search,
+            Downloads,
+            Subscriptions,
+            More,
+            AnimeDetail,
+            EpisodeLinks,
+            History,
+            FailedQueue,
+            Stats,
+            Logs,
+            Settings,
+            About
+        )
+
+        fun fromRoute(route: String?): KuramaDestination? =
+            all.firstOrNull { it.route == route }
+    }
+}

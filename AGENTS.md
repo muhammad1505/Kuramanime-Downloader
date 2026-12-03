@@ -1,0 +1,230 @@
+# AGENTS.md — Kuramanime Downloader
+
+Pedoman kerja untuk seluruh AI coding agent pada proyek ini. Isinya sudah disesuaikan dengan kondisi repository yang sebenarnya, bukan template umum.
+
+---
+
+## 1. Identitas dan tujuan proyek
+
+- Nama aplikasi: **Kuramanime Downloader**.
+- Platform: Android native, Kotlin, Jetpack Compose.
+- Repositori Android berada di folder `android/` (berisi `gradlew`, `settings.gradle.kts`, dan `.github/workflows/android.yml`).
+- Di folder induk (`../`, di luar repo) ada implementasi referensi CLI `kurama-dl.py` beserta `RANGKUMAN-MENU.md`. File itu adalah acuan perilaku scraping dan alur fitur, bukan bagian aplikasi Android.
+- Target perangkat: Android kelas menengah dan entry-level. Acuan performa: RAM 4 GB, penyimpanan 64 GB.
+- Prioritas: ringan, stabil, responsif, hemat baterai, mudah dirawat.
+- Bahasa antarmuka: Indonesia. Semua teks UI wajib melalui `app/src/main/res/values/strings.xml`, jangan hardcode di Composable.
+
+Tujuan: aplikasi pengunduh anime dengan pengelolaan unduhan lengkap dan pemutar video internal, dibangun bertahap.
+
+Jangan mengklaim fitur selesai bila implementasi dan pengujiannya belum benar-benar dilakukan.
+
+---
+
+## 2. Fakta konfigurasi yang harus dipakai (jangan ditebak)
+
+Diambil dari `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts`, dan wrapper:
+
+| Item | Nilai |
+|---|---|
+| Namespace / applicationId | `com.kuramanime.downloader` |
+| Gradle wrapper | 8.13 |
+| AGP | 8.13.2 |
+| Kotlin | 2.3.21 |
+| KSP | 2.3.15 |
+| compileSdk / targetSdk | 36 |
+| minSdk | 26 |
+| Java / JVM target | 17 |
+| Compose BOM | 2026.06.01 |
+| Room | 2.8.5 |
+| DataStore | 1.3.0 |
+| Navigation Compose | 2.9.8 |
+| versionCode / versionName | 1 / 0.1.0 |
+| Branch CI | `main` |
+
+Build release memakai R8 + resource shrinking (`app/build.gradle.kts`). Debug memakai suffix `applicationIdSuffix ".debug"`.
+
+Dependency yang sudah ada: Core KTX, Lifecycle, Activity Compose, Compose (foundation/ui/material3), Navigation Compose, Room (runtime/ktx/compiler via KSP), DataStore Preferences, OkHttp 4.12.0, Jsoup 1.18.3, Coil 2.7.0 (`coil-compose`), JUnit + coroutines-test.
+
+Catatan saat ini: belum ada WorkManager dan belum ada Media3. Jangan menulis kode yang mengasumsikan dependency tersebut sudah terpasang tanpa menambahkannya lebih dulu di `libs.versions.toml` + `app/build.gradle.kts`.
+
+---
+
+## 3. Struktur paket aktual
+
+```
+android/app/src/main/java/com/kuramanime/downloader/
+├── AppContainer.kt            # wiring dependency manual
+├── KuramaApplication.kt
+├── MainActivity.kt
+├── data/
+│   ├── local/                 # Room: KuramaDatabase, dao/, entity/, model/, Converters
+│   ├── log/                   # FileLogger, LogRepository
+│   ├── preferences/           # AppSettings, SettingsRepository, SettingsSanitizer, ThemeMode
+│   └── repository/            # Dashboard, Download, History, Subscription
+├── ui/
+│   ├── components/            # Common.kt, Labels.kt
+│   ├── navigation/            # Destinations.kt
+│   ├── screens/<fitur>/       # Screen + ViewModel per fitur
+│   ├── theme/
+│   └── viewmodel/             # AppViewModelProvider (factory manual)
+└── util/                      # Formatters.kt
+```
+
+Rencana penambahan (sesuai tahap):
+- `data/remote/` berisi HTTP client, scraper, ekstraktor mirror, dan pemuat tautan episode (Tahap 2, aktif).
+- `downloader/` berisi `DownloadEngine`, `DownloadStorage`, `DownloadService`, dan `DownloadNotifications` (Tahap 3, aktif).
+- `player/` untuk Media3 (Tahap 4).
+- `worker/` untuk WorkManager (Tahap 5).
+
+Aturan:
+- Ikuti pola yang ada: Repository untuk akses data, ViewModel + `StateFlow<UiState>`, factory di `AppViewModelProvider`, dependency dirakit di `AppContainer`.
+- Jangan membuat lapisan abstraksi berlebihan atau God Class. Satu file fokus pada satu tanggung jawab.
+- Jangan menggandakan util yang sudah ada di `util/` atau `ui/components/`.
+
+---
+
+## 4. Lingkungan kerja dan validasi
+
+Pengguna sering mengoding dari HP Android.
+
+- **Jangan menjalankan Gradle, build, atau unit test secara lokal** kecuali pengguna meminta eksplisit.
+- Validasi build dan test dilakukan lewat GitHub Actions (`.github/workflows/android.yml`): `:app:assembleDebug` lalu `:app:testDebugUnitTest`, JDK 17, platform android-36.
+- Jangan mengklaim build/test berhasil sebelum workflow pada commit yang sama hijau.
+- Pemeriksaan statis boleh dilakukan: `git diff --check`, cek import tidak terpakai, cek TODO/placeholder, cek perubahan file yang tidak relevan.
+- Untuk membandingkan perilaku scraping dengan implementasi referensi, skrip Python di folder induk boleh dijalankan dengan `python3` (bukan bagian build Android).
+- Semua konfigurasi harus bisa diedit lewat editor teks di HP.
+
+Sebelum mengubah kode:
+1. Baca `AGENTS.md` ini.
+2. Baca `app/build.gradle.kts` dan `gradle/libs.versions.toml` bila menyentuh dependency/build.
+3. Periksa `.github/workflows/android.yml`.
+4. Periksa `git status` dan `git log -5` **jika** working copy benar-benar berupa repo Git. Pada working copy yang diberikan ke agent, folder `.git` bisa tidak tersedia; jangan mengarang branch, hash, atau status.
+5. Pahami pola layar/ViewModel/Repository yang sudah ada.
+
+`README.md` belum ada di repo. Bila dibuat, wajib memuat changelog dan tidak boleh mengklaim fitur yang belum selesai.
+
+---
+
+## 5. UI/UX
+
+- Tema utama dark cinematic dengan aksen ungu (`ui/theme/Theme.kt`). Tema terang sudah tersedia.
+- Poster memakai Coil (`ui/components/Poster.kt`) dengan User-Agent situs; sediakan latar gradien agar tetap rapi bila gambar gagal dimuat.
+- Navigasi memakai `KuramaDestination` dan bottom bar 5 menu sesuai desain: Beranda, Unduhan, Riwayat, Langganan, Pengaturan. Pencarian dibuka dari ikon di app bar Beranda; menu Lainnya dibuka dari Pengaturan.
+- Layar yang sudah ada: Home, Search, AnimeDetail, EpisodeLinks, Downloads, Subscriptions, More, History, FailedQueue, Stats, Logs, Settings, About.
+- Layar yang direncanakan: Pemutar video, Backup & restore.
+- Setiap layar wajib punya keadaan: loading, data tersedia, kosong, error, dan retry bila memungkinkan.
+- Jangan membuat tombol/menu palsu yang terlihat berfungsi tetapi belum diimplementasikan. Fitur yang belum jadi diberi catatan status (contoh `StageNote`) dan dihapus catatannya saat benar-benar aktif.
+- Hindari blur/shadow/gradient berat dan animasi kompleks. Gunakan komponen yang sudah ada di `ui/components/Common.kt` sebelum membuat komponen baru.
+
+---
+
+## 6. Scraping dan ekstraksi (Tahap 2)
+
+- Implementasi di Kotlin, modul terpisah di `data/remote/`: `AnimeScraper`, `MirrorExtractor`, `EpisodeLinkLoader`, dan `KuramaHttpClient`. Pengunduhan berkas ada di `downloader/DownloadEngine`.
+- Library jaringan/parsing: Jsoup dan/atau OkHttp, hanya bila memang diperlukan dan sudah ditambahkan ke Gradle.
+- Acuan selector dan alur: `../kurama-dl.py` (fungsi `parse_search_results`, `parse_anime_episodes_from_html`, `extract_anime_title`, `parse_episode_page_links`, `resolve_site_base`).
+- Hal yang wajib ditangani: judul & URL anime, daftar episode lintas halaman, detail episode, mirror/kualitas, perubahan domain situs, serta error yang bisa dipahami pengguna.
+- Jangan mengarang URL, selector, atau hasil scraping. Jangan menganggap semua konten tersedia dari HTML statis; sebagian tombol unduhan dirender JavaScript.
+- Jangan menyimpan token/kredensial rahasia di source code, dan jangan melewati autentikasi, CAPTCHA, DRM, atau pembatasan akses.
+- Resolver per layanan dipisah agar mudah diperbaiki.
+
+---
+
+## 7. Download manager (Tahap 3)
+
+Sudah aktif di `downloader/`:
+
+- Antrean dengan batas unduhan paralel mengikuti pengaturan "Koneksi paralel" (default 3, rentang 1–8 di `SettingsSanitizer`).
+- Resume lewat HTTP `Range` bila server membalas `206`; bila server menolak (`416`), berkas sementara dihapus dan unduhan dimulai ulang sekali.
+- Pause, resume, retry manual, dan batalkan (menghapus berkas sementara) dari layar Unduhan.
+- Penyimpanan ke folder khusus aplikasi, atau ke folder pilihan pengguna lewat Storage Access Framework (`folderUri` di DataStore).
+- Progres disimpan per 500 ms ke Room; unduhan yang masih `DOWNLOADING` saat proses aplikasi mati diubah menjadi `PAUSED` ketika aplikasi dimulai lagi.
+- Notifikasi progres memakai foreground service bertipe `dataSync` yang berhenti sendiri saat antrean dan transfer selesai.
+
+Belum diimplementasikan: fallback otomatis ke mirror lain, pengaturan jumlah koneksi per berkas, cek ruang penyimpanan sebelum mulai, dan pembersihan otomatis berkas sementara. Izin `POST_NOTIFICATIONS` dideklarasikan di manifest dan diminta sekali saat aplikasi dibuka pada Android 13+.
+
+Aturan:
+- Jangan membuat service permanen; service hanya hidup selama ada transfer.
+- Jangan menghapus file pengguna tanpa tindakan eksplisit. `cancel` menghapus berkas sementara; berkas selesai hanya dihapus bila pengguna menghapusnya sendiri.
+- Berkas `.part` belum dipakai; berkas sementara memakai nama tujuan dan diselesaikan saat status menjadi `COMPLETED`.
+
+## 8. Pemutar video (Tahap 4)
+
+Belum diimplementasikan. Rencana: Media3 ExoPlayer, kontrol playback, kecepatan, audio track, subtitle, gesture, resume posisi, playlist, PiP. Lepaskan player saat tidak dipakai dan jangan membundel codec besar.
+
+## 9. Database dan penyimpanan
+
+- Room untuk data terstruktur, DataStore untuk preferensi.
+- Skema Room saat ini versi 1 (`data/local/KuramaDatabase.kt`). Perubahan skema **wajib** migration; jangan memakai `fallbackToDestructiveMigration`.
+- Jangan mengubah nama key DataStore (`theme_mode`, `download_folder_uri`, `default_quality`, `default_source`, `max_connections`, `notifications_enabled`) atau nama enum tersimpan (`DOWNLOADING`, `COMPLETED`, `FAILED`, status lain, mode langganan) tanpa migration.
+- Jangan menyimpan file video ke database.
+
+## 10. Logging dan error
+
+- Gunakan `FileLogger`/`LogRepository` yang sudah ada. Jangan mencatat password, token, cookie, atau data autentikasi.
+- Jangan menampilkan stack trace ke pengguna. Tampilkan pesan singkat berbahasa Indonesia, sedetail mungkin untuk diagnosa internal.
+- Setiap batas jaringan, penyimpanan, dan parsing wajib menangani error (timeout, koneksi gagal, HTTP error, HTML berubah).
+
+## 11. Dependency
+
+Sebelum menambah dependency: pastikan fitur membutuhkannya, cek ukuran dan kompatibilitas dengan versi di atas, cek apakah Android sudah menyediakan fungsi serupa, dan pakai versi stabil.
+
+Jangan mengganti versi Kotlin/AGP/Gradle/SDK/library utama tanpa alasan jelas dan persetujuan pengguna. Jika menambah dependency, jelaskan dampaknya terhadap ukuran APK.
+
+## 12. Performa dan ukuran APK
+
+- R8 dan resource shrinking wajib tetap aktif di release.
+- Hindari dependency besar bila bisa dibuat dengan komponen Android.
+- Pagination untuk daftar panjang; jangan memuat semua episode/hasil sekaligus tanpa batas.
+- Cache harus punya batas dan pembersihan.
+- Jangan melakukan pekerjaan berat di main thread (`Dispatchers.IO` untuk jaringan/disk).
+
+## 13. Git dan CI
+
+- Branch CI: `main`. Jangan menebak branch lain.
+- Jangan menimpa perubahan pengguna, jangan hapus file yang tidak terkait.
+- Sebelum commit: periksa `git diff`, jalankan `git diff --check`, pastikan tidak ada file rahasia.
+- Commit dengan pesan bahasa Indonesia yang ringkas. Push/tag hanya bila pengguna meminta.
+- Jangan pernah commit: `local.properties`, `*.jks`, `*.keystore`, `keystore.properties`, file secret, `build/`, `.gradle/`, `app/build/`.
+- Jika CI gagal: baca log, perbaiki penyebabnya, jangan menghapus test atau mematikan pemeriksaan agar hijau.
+
+## 14. Versi dan release
+
+- `versionCode` harus selalu naik dan tidak boleh dipakai ulang.
+- Jangan menaikkan minor/major tanpa persetujuan.
+- Release harus signed dengan mekanisme aman; jangan publikasikan APK unsigned sebagai release final.
+- Jangan membuat tag release sebelum workflow pada commit yang sama hijau.
+- Setelah build release, periksa ukuran APK dan DEX.
+
+## 15. Tahap pengembangan
+
+1. **Tahap 1 — Fondasi: selesai.** Identitas, Gradle, tema, navigasi, Room v1, DataStore, log, 11 layar dasar.
+2. **Tahap 2 — Mesin anime: selesai di kode.** Scraper beranda, pencarian, parser daftar episode, metadata detail, ekstraksi mirror, resolver sumber. Menunggu validasi CI.
+3. **Tahap 3 — Download manager: berjalan.** Antrean, progres, pause/resume/cancel, retry manual, resume Range, folder SAF, notifikasi foreground. Menunggu validasi CI dan uji perangkat.
+4. **Tahap 4 — Video player Media3.**
+5. **Tahap 5 — Langganan, notifikasi, statistik, diagnostik, backup/restore.**
+6. **Tahap 6 — Optimasi ukuran, RAM, baterai, stabilitas jaringan.**
+7. **Tahap 7 — Release.**
+
+Setiap tahap harus menghasilkan kode terorganisasi dan tidak merusak fitur sebelumnya. Fitur besar dipecah menjadi bagian yang bisa diperiksa.
+
+## 16. Format laporan pekerjaan
+
+Setelah menyelesaikan tugas, laporkan dengan bahasa Indonesia ringkas:
+
+1. Apa yang dikerjakan.
+2. File yang ditambahkan/diubah.
+3. Fitur yang sudah berfungsi.
+4. Fitur yang masih placeholder.
+5. Hasil pemeriksaan statis.
+6. Hasil GitHub Actions (jika dijalankan).
+7. Masalah yang tersisa.
+8. Langkah berikutnya.
+
+Jangan menulis "selesai 100%" tanpa bukti, dan jangan menyebut aplikasi sudah diuji di perangkat bila belum.
+
+---
+
+## Prinsip utama
+
+Kuramanime Downloader harus tetap ringan, profesional, stabil, mudah dikembangkan dari HP, dan menjaga data pengguna. Kualitas, kompatibilitas, dan stabilitas lebih penting daripada menambah banyak fitur dengan terburu-buru.

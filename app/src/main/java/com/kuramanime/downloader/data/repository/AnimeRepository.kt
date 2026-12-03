@@ -1,0 +1,127 @@
+package com.kuramanime.downloader.data.repository
+
+import com.kuramanime.downloader.data.log.FileLogger
+import com.kuramanime.downloader.data.remote.AnimeCard
+import com.kuramanime.downloader.data.remote.AnimeDetail
+import com.kuramanime.downloader.data.remote.AnimeEpisode
+import com.kuramanime.downloader.data.remote.AnimeInfoItem
+import com.kuramanime.downloader.data.remote.AnimeScraper
+import com.kuramanime.downloader.data.remote.AnimeSearchPage
+import com.kuramanime.downloader.data.remote.EpisodeLinkLoader
+import com.kuramanime.downloader.data.remote.EpisodeMirror
+import com.kuramanime.downloader.data.remote.KuramaHttpClient
+import com.kuramanime.downloader.data.remote.MirrorExtractor
+import java.net.URLEncoder
+
+/** Akses data anime dari situs sumber. */
+class AnimeRepository(
+    private val http: KuramaHttpClient,
+    private val linkLoader: EpisodeLinkLoader,
+    private val logger: FileLogger
+) {
+    /** Anime terbaru dari beranda situs. */
+    suspend fun latestAnime(): List<AnimeCard> {
+        val fetched = http.fetchPage("/", referer = http.siteBase())
+        val cards = AnimeScraper.parseLatestPage(fetched.html, fetched.finalUrl)
+        logger.info(TAG, "Beranda: ${cards.size} anime terbaru")
+        return cards
+    }
+
+    suspend fun search(keyword: String, page: Int = 1): AnimeSearchPage {
+        val query = URLEncoder.encode(keyword, Charsets.UTF_8.name())
+        val fetched = http.fetchPage(
+            pathOrUrl = "/anime?search=$query&page=$page",
+            referer = "${http.siteBase()}/anime"
+        )
+        val result = AnimeScraper.parseSearchPage(fetched.html, fetched.finalUrl, page)
+        logger.info(TAG, "Pencarian \"$keyword\" halaman $page: ${result.results.size} hasil")
+        return result
+    }
+
+    suspend fun animeDetail(animeUrl: String): AnimeDetail {
+        val episodes = LinkedHashMap<Int, String>()
+        val visited = mutableSetOf<String>()
+        var pageUrl = animeUrl
+        var title = ""
+        var posterUrl: String? = null
+        var synopsis = ""
+        var info: List<AnimeInfoItem> = emptyList()
+        var genres: List<String> = emptyList()
+        var pages = 0
+
+        while (pageUrl.isNotBlank() && pages < MAX_EPISODE_PAGES && visited.add(pageUrl)) {
+            val fetched = http.fetchPage(pageUrl, referer = animeUrl)
+            val parsed = AnimeScraper.parseAnimePage(fetched.html, fetched.finalUrl)
+
+            if (title.isBlank()) {
+                title = parsed.title
+                posterUrl = parsed.posterUrl
+                synopsis = parsed.synopsis
+                info = parsed.info
+                genres = parsed.genres
+            }
+            parsed.episodes.forEach { episodes.putIfAbsent(it.number, it.url) }
+
+            pages++
+            pageUrl = parsed.nextPageUrl.orEmpty()
+        }
+
+        val detail = AnimeDetail(
+            title = title.ifBlank { animeUrl },
+            url = animeUrl,
+            posterUrl = posterUrl,
+            synopsis = synopsis,
+            type = info.firstOrNull { it.label == "Tipe" }?.value.orEmpty(),
+            status = info.firstOrNull { it.label == "Status" }?.value.orEmpty(),
+            score = info.firstOrNull { it.label == "Skor" }?.value,
+            genres = genres,
+            info = info,
+            episodes = episodes.entries
+                .sortedBy { it.key }
+                .map { AnimeEpisode(number = it.key, url = it.value) }
+        )
+        logger.info(
+            TAG,
+            "Detail anime \"${detail.title}\": ${detail.episodes.size} episode dari $pages halaman"
+        )
+        return detail
+    }
+
+    /**
+     * Tautan mirror satu episode. Bila tautan belum ada di HTML awal, alur
+     * token situs dijalankan lewat [EpisodeLinkLoader].
+     */
+    suspend fun episodeMirrors(episodeUrl: String): List<EpisodeMirror> {
+        val fetched = http.fetchPage(episodeUrl, referer = episodeUrl)
+        val staticMirrors = MirrorExtractor.parseMirrors(fetched.html, fetched.finalUrl)
+
+        val needsDynamic = staticMirrors.none { it.url != null } ||
+            fetched.html.contains(ERROR_MARKER) ||
+            fetched.html.contains(READY_MARKER)
+
+        val dynamicMirrors = if (needsDynamic) {
+            runCatching { linkLoader.load(episodeUrl, fetched.html) }
+                .getOrElse { error ->
+                    logger.warn(TAG, "Gagal memuat tautan dinamis: ${error.message}")
+                    emptyList()
+                }
+        } else {
+            emptyList()
+        }
+
+        val mirrors = (staticMirrors + dynamicMirrors)
+            .distinctBy { mirror -> mirror.quality to mirror.url }
+        logger.info(
+            TAG,
+            "Tautan episode $episodeUrl: ${mirrors.count { it.url != null }} tautan"
+        )
+        return mirrors
+    }
+
+    private companion object {
+        const val TAG = "Scraper"
+        const val MAX_EPISODE_PAGES = 30
+        const val ERROR_MARKER = "Terjadi kesalahan saat mengambil tautan unduh"
+        const val READY_MARKER = "Tautan unduh sudah tersedia"
+    }
+}

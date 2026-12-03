@@ -1,0 +1,110 @@
+package com.kuramanime.downloader.data.repository
+
+import com.kuramanime.downloader.data.local.dao.DownloadDao
+import com.kuramanime.downloader.data.local.entity.DownloadEntity
+import com.kuramanime.downloader.data.local.model.DownloadStatus
+import com.kuramanime.downloader.downloader.DownloadEngine
+import com.kuramanime.downloader.util.formatEpisodeNumber
+import kotlinx.coroutines.flow.Flow
+
+/** Permintaan unduh satu tautan mirror. */
+data class DownloadRequest(
+    val animeTitle: String,
+    val episode: Double?,
+    val quality: String,
+    val source: String,
+    val url: String
+)
+
+class DownloadRepository(
+    private val downloadDao: DownloadDao,
+    private val engine: DownloadEngine
+) {
+    val downloads: Flow<List<DownloadEntity>> = downloadDao.observeAll()
+
+    val activeDownloads: Flow<List<DownloadEntity>> = downloadDao.observeByStatuses(
+        listOf(DownloadStatus.PENDING, DownloadStatus.DOWNLOADING)
+    )
+
+    val failedDownloads: Flow<List<DownloadEntity>> =
+        downloadDao.observeByStatus(DownloadStatus.FAILED)
+
+    suspend fun enqueue(request: DownloadRequest): Long {
+        val id = downloadDao.upsert(
+            DownloadEntity(
+                animeTitle = request.animeTitle,
+                episode = request.episode,
+                quality = request.quality,
+                source = request.source,
+                url = request.url,
+                fileName = buildFileName(request),
+                status = DownloadStatus.PENDING
+            )
+        )
+        engine.start(id)
+        return id
+    }
+
+    fun pause(id: Long) = engine.pause(id)
+
+    fun resume(id: Long) = engine.resume(id)
+
+    fun retry(id: Long) = engine.retry(id)
+
+    /** Batalkan sekaligus hapus berkas sementara. */
+    fun cancel(id: Long) = engine.cancel(id)
+
+    /** Hapus catatan tanpa menghapus berkas yang sudah selesai. */
+    fun remove(id: Long) = engine.remove(id)
+
+    suspend fun delete(id: Long) {
+        downloadDao.deleteById(id)
+    }
+
+    suspend fun clearFailed() {
+        downloadDao.deleteByStatus(DownloadStatus.FAILED)
+    }
+
+    private suspend fun buildFileName(request: DownloadRequest): String {
+        val episodePart = request.episode
+            ?.let { " - Episode ${formatEpisodeNumber(it)}" }
+            .orEmpty()
+        val qualityPart = request.quality
+            .trim()
+            .takeIf { it.isNotEmpty() }
+            ?.let { " [$it]" }
+            .orEmpty()
+        val base = sanitize(request.animeTitle + episodePart + qualityPart)
+            .take(MAX_NAME_LENGTH)
+            .trim()
+            .ifBlank { "unduhan" }
+        val extension = extensionOf(request.url)
+
+        var candidate = "$base.$extension"
+        var index = 2
+        while (downloadDao.countByFileName(candidate) > 0 && index <= MAX_NAME_TRIES) {
+            candidate = "$base ($index).$extension"
+            index++
+        }
+        return candidate
+    }
+
+    private fun sanitize(value: String): String = value
+        .replace(ILLEGAL_CHARACTERS, " ")
+        .replace(WHITESPACE, " ")
+        .trim()
+
+    private fun extensionOf(url: String): String {
+        val segment = url.substringBefore('?').substringAfterLast('/')
+        val extension = segment.substringAfterLast('.', "").lowercase()
+        return if (extension in SUPPORTED_EXTENSIONS) extension else "mp4"
+    }
+
+    private companion object {
+        const val MAX_NAME_LENGTH = 100
+        const val MAX_NAME_TRIES = 50
+        val SUPPORTED_EXTENSIONS = setOf("mkv", "mp4", "webm", "m4v")
+        val ILLEGAL_CHARACTERS = Regex("""[\\/:*?"<>|]""")
+        val WHITESPACE = Regex("""\s+""")
+    }
+}

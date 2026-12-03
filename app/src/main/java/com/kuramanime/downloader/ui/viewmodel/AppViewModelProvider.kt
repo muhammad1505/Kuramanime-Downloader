@@ -1,0 +1,79 @@
+package com.kuramanime.downloader.ui.viewmodel
+
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.kuramanime.downloader.AppContainer
+import com.kuramanime.downloader.ui.screens.anime.AnimeDetailViewModel
+import com.kuramanime.downloader.ui.screens.downloads.DownloadsViewModel
+import com.kuramanime.downloader.ui.screens.episode.EpisodeLinksViewModel
+import com.kuramanime.downloader.ui.screens.failed.FailedQueueViewModel
+import com.kuramanime.downloader.ui.screens.history.HistoryViewModel
+import com.kuramanime.downloader.ui.screens.home.HomeViewModel
+import com.kuramanime.downloader.ui.screens.logs.LogsViewModel
+import com.kuramanime.downloader.ui.screens.search.SearchViewModel
+import com.kuramanime.downloader.ui.screens.settings.SettingsViewModel
+import com.kuramanime.downloader.ui.screens.stats.StatsViewModel
+import com.kuramanime.downloader.ui.screens.subscriptions.SubscriptionsViewModel
+
+object AppViewModelProvider {
+    fun home(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            HomeViewModel(container.dashboardRepository, container.animeRepository)
+        }
+    }
+
+    fun search(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { SearchViewModel(container.animeRepository) }
+    }
+
+    fun animeDetail(container: AppContainer, animeUrl: String): ViewModelProvider.Factory =
+        viewModelFactory {
+            initializer { AnimeDetailViewModel(container.animeRepository, animeUrl) }
+        }
+
+    fun episodeLinks(
+        container: AppContainer,
+        episodeUrl: String,
+        animeTitle: String,
+        episodeNumber: Int
+    ): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            EpisodeLinksViewModel(
+                repository = container.animeRepository,
+                downloads = container.downloadRepository,
+                animeTitle = animeTitle.ifBlank { episodeUrl },
+                episodeNumber = episodeNumber,
+                episodeUrl = episodeUrl
+            )
+        }
+    }
+
+    fun downloads(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { DownloadsViewModel(container.downloadRepository) }
+    }
+
+    fun subscriptions(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { SubscriptionsViewModel(container.subscriptionRepository) }
+    }
+
+    fun history(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { HistoryViewModel(container.historyRepository) }
+    }
+
+    fun failedQueue(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { FailedQueueViewModel(container.downloadRepository) }
+    }
+
+    fun stats(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { StatsViewModel(container.dashboardRepository) }
+    }
+
+    fun settings(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { SettingsViewModel(container.settingsRepository) }
+    }
+
+    fun logs(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { LogsViewModel(container.logRepository) }
+    }
+}
