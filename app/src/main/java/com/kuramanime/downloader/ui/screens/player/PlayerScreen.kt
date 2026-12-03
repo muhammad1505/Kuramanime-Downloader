@@ -1,0 +1,209 @@
+package com.kuramanime.downloader.ui.screens.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.PlayerView
+import com.kuramanime.downloader.R
+import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
+import com.kuramanime.downloader.ui.components.EmptyStateScreen
+import com.kuramanime.downloader.ui.components.ErrorScreen
+
+private const val REFERER = "https://kuramanime.com/"
+
+private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+/**
+ * Pemutar streaming Media3.
+ *
+ * Sumber video adalah tautan mirror yang sama dengan unduhan, jadi sebagian
+ * host mungkin menolak diputar langsung; kegagalan ditampilkan ke pengguna
+ * tanpa stack trace dan bisa dicoba ulang atau diganti mirror lain.
+ */
+@Composable
+fun PlayerScreen(url: String, title: String, quality: String) {
+    if (url.isBlank()) {
+        EmptyStateScreen(
+            iconRes = R.drawable.ic_play,
+            title = stringResource(R.string.player_empty_title),
+            body = stringResource(R.string.player_empty_body)
+        )
+        return
+    }
+
+    val context = LocalContext.current
+    val hostView = LocalView.current
+    val failedMessage = stringResource(R.string.player_failed)
+    var attempt by remember { mutableIntStateOf(0) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var speed by remember { mutableFloatStateOf(1f) }
+
+    val player = remember(url, attempt) {
+        val dataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(SITE_USER_AGENT)
+            .setDefaultRequestProperties(mapOf("Referer" to REFERER))
+        ExoPlayer.Builder(context, DefaultMediaSourceFactory(dataSourceFactory))
+            .build()
+            .apply {
+                setMediaItem(MediaItem.fromUri(url))
+                playWhenReady = true
+                prepare()
+            }
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                errorMessage = failedMessage
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+
+    DisposableEffect(hostView) {
+        hostView.keepScreenOn = true
+        onDispose { hostView.keepScreenOn = false }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+
+    val error = errorMessage
+    if (error != null) {
+        ErrorScreen(
+            message = error,
+            onRetry = {
+                errorMessage = null
+                attempt += 1
+            }
+        )
+        return
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(Color.Black)
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = true
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                        this.player = player
+                    }
+                },
+                update = { playerView -> playerView.player = player },
+                onReset = { playerView -> playerView.player = null }
+            )
+        }
+
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title.ifBlank { stringResource(R.string.title_player) },
+                style = MaterialTheme.typography.titleMedium
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (quality.isNotBlank()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = quality,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                SpeedMenu(
+                    speed = speed,
+                    onSpeedChange = { value ->
+                        speed = value
+                        player.setPlaybackSpeed(value)
+                    }
+                )
+            }
+            Text(
+                text = stringResource(R.string.player_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpeedMenu(speed: Float, onSpeedChange: (Float) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Text(text = stringResource(R.string.player_speed_value, speedLabel(speed)))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            SPEEDS.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(stringResource(R.string.player_speed_value, speedLabel(option)))
+                    },
+                    onClick = {
+                        expanded = false
+                        onSpeedChange(option)
+                    }
+                )
+            }
+        }
+    }
+}
+
+private fun speedLabel(speed: Float): String =
+    if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()

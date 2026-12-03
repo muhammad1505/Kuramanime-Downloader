@@ -153,12 +153,12 @@ Aturan:
 
 ## 8. Pemutar video (Tahap 4)
 
-Belum diimplementasikan. Rencana: Media3 ExoPlayer, kontrol playback, kecepatan, audio track, subtitle, gesture, resume posisi, playlist, PiP. Lepaskan player saat tidak dipakai dan jangan membundel codec besar.
+`ui/screens/player/PlayerScreen.kt` memakai Media3 ExoPlayer + `PlayerView` (`media3-exoplayer` dan `media3-ui` 1.11.1). Sumbernya tautan mirror episode yang sama dengan unduhan, dikirim dengan `Referer` dan User-Agent situs. Sudah ada: autoplay, kontrol bawaan (play/pause/seek), kecepatan 0,5×–2×, layar tetap menyala, jeda saat aplikasi tidak terlihat, serta pesan gagal berbahasa Indonesia dengan tombol coba ulang. Belum ada: resume posisi, playlist episode, subtitle/audio track, gesture, dan PiP. Player wajib dilepas saat layar ditinggalkan; jangan membundel codec besar.
 
 ## 9. Database dan penyimpanan
 
 - Room untuk data terstruktur, DataStore untuk preferensi.
-- Skema Room saat ini versi 1 (`data/local/KuramaDatabase.kt`). Perubahan skema **wajib** migration; jangan memakai `fallbackToDestructiveMigration`.
+- Skema Room saat ini versi 2 (`data/local/KuramaDatabase.kt`, migrasi 1→2 menambah `episodeUrl`). Perubahan skema **wajib** migration; jangan memakai `fallbackToDestructiveMigration`.
 - Jangan mengubah nama key DataStore (`theme_mode`, `download_folder_uri`, `default_quality`, `default_source`, `max_connections`, `notifications_enabled`) atau nama enum tersimpan (`DOWNLOADING`, `COMPLETED`, `FAILED`, status lain, mode langganan) tanpa migration.
 - Jangan menyimpan file video ke database.
 
@@ -204,7 +204,7 @@ Jangan mengganti versi Kotlin/AGP/Gradle/SDK/library utama tanpa alasan jelas da
 1. **Tahap 1 — Fondasi: selesai.** Identitas, Gradle, tema, navigasi, Room v1, DataStore, log, 11 layar dasar.
 2. **Tahap 2 — Mesin anime: selesai di kode.** Scraper beranda, pencarian, parser daftar episode, metadata detail, ekstraksi mirror, resolver sumber. Menunggu validasi CI.
 3. **Tahap 3 — Download manager: selesai di kode.** Antrean, progres, pause/resume/cancel, retry manual, resume Range, folder SAF, notifikasi foreground, cek ruang penyimpanan, dan fallback mirror. Menunggu uji perangkat.
-4. **Tahap 4 — Video player Media3.**
+4. **Tahap 4 — Video player Media3: selesai di kode.** Streaming mirror lewat ExoPlayer, kontrol dasar, kecepatan putar, dan penanganan gagal. Resume posisi, subtitle, gesture, dan PiP belum ada. Menunggu uji perangkat.
 5. **Tahap 5 — Langganan, notifikasi, statistik, diagnostik, backup/restore.**
 6. **Tahap 6 — Optimasi ukuran, RAM, baterai, stabilitas jaringan.**
 7. **Tahap 7 — Release.**

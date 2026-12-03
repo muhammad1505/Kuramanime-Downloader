@@ -50,6 +50,7 @@ import com.kuramanime.downloader.ui.screens.history.HistoryScreen
 import com.kuramanime.downloader.ui.screens.home.HomeScreen
 import com.kuramanime.downloader.ui.screens.logs.LogsScreen
 import com.kuramanime.downloader.ui.screens.more.MoreScreen
+import com.kuramanime.downloader.ui.screens.player.PlayerScreen
 import com.kuramanime.downloader.ui.screens.search.SearchScreen
 import com.kuramanime.downloader.ui.screens.settings.SettingsScreen
 import com.kuramanime.downloader.ui.screens.stats.StatsScreen
@@ -213,11 +214,43 @@ fun KuramaApp(container: AppContainer) {
                     }
                 )
             ) { entry ->
+                val episodeAnimeTitle = entry.arguments?.getString("title").orEmpty()
                 EpisodeLinksScreen(
                     container = container,
                     episodeUrl = entry.arguments?.getString("url").orEmpty(),
-                    animeTitle = entry.arguments?.getString("title").orEmpty(),
-                    episodeNumber = entry.arguments?.getString("ep")?.toIntOrNull() ?: 0
+                    animeTitle = episodeAnimeTitle,
+                    episodeNumber = entry.arguments?.getString("ep")?.toIntOrNull() ?: 0,
+                    onPlay = { mirror ->
+                        mirror.url?.let { streamUrl ->
+                            navController.navigate(
+                                "player?url=${Uri.encode(streamUrl)}" +
+                                    "&title=${Uri.encode(episodeAnimeTitle)}" +
+                                    "&quality=${Uri.encode(mirror.quality)}"
+                            ) {
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                )
+            }
+            composable(
+                route = KuramaDestination.Player.route,
+                arguments = listOf(
+                    navArgument("url") { type = NavType.StringType },
+                    navArgument("title") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("quality") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) { entry ->
+                PlayerScreen(
+                    url = entry.arguments?.getString("url").orEmpty(),
+                    title = entry.arguments?.getString("title").orEmpty(),
+                    quality = entry.arguments?.getString("quality").orEmpty()
                 )
             }
             composable(KuramaDestination.Downloads.route) { DownloadsScreen(container = container) }

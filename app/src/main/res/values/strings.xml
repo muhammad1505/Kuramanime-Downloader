@@ -98,9 +98,17 @@
     <string name="episode_links_copy">Salin tautan</string>
     <string name="episode_links_copied">Tautan disalin</string>
     <string name="episode_links_download">Unduh tautan ini</string>
+    <string name="episode_links_play">Putar tautan ini</string>
     <string name="episode_links_queued">Masuk antrean unduhan</string>
-    <string name="episode_links_note">Ketuk ikon unduh untuk memasukkan tautan ke antrean. Ikon salin menyalin tautan ke papan klip.</string>
+    <string name="episode_links_note">Ketuk ikon putar untuk menonton langsung, ikon unduh untuk memasukkan tautan ke antrean, atau ikon salin untuk menyalin tautan ke papan klip.</string>
     <string name="episode_quality_unknown">Tanpa kualitas</string>
+
+    <string name="title_player">Pemutar</string>
+    <string name="player_speed_value">%1$s×</string>
+    <string name="player_failed">Video tidak dapat diputar. Coba lagi, pilih mirror lain, atau unduh berkasnya.</string>
+    <string name="player_note">Sebagian mirror hanya mendukung unduhan. Jika pemutaran gagal, pilih mirror lain dari daftar tautan episode.</string>
+    <string name="player_empty_title">Tautan belum dipilih</string>
+    <string name="player_empty_body">Buka tautan unduhan episode, lalu ketuk ikon putar pada salah satu mirror.</string>
 
     <string name="downloads_empty_title">Belum ada unduhan</string>
     <string name="downloads_empty_body">Antrean masih kosong. Buka detail anime, pilih episode, lalu ketuk ikon unduh pada salah satu mirror.</string>

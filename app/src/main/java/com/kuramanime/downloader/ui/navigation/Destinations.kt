@@ -35,6 +35,11 @@ sealed class KuramaDestination(
         R.string.title_episode_links,
         R.drawable.ic_download
     )
+    data object Player : KuramaDestination(
+        "player?url={url}&title={title}&quality={quality}",
+        R.string.title_player,
+        R.drawable.ic_play
+    )
     data object History : KuramaDestination(
         "history",
         R.string.title_history,
@@ -73,6 +78,7 @@ sealed class KuramaDestination(
             More,
             AnimeDetail,
             EpisodeLinks,
+            Player,
             History,
             FailedQueue,
             Stats,

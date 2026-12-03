@@ -47,7 +47,8 @@ fun EpisodeLinksScreen(
     container: AppContainer,
     episodeUrl: String,
     animeTitle: String,
-    episodeNumber: Int
+    episodeNumber: Int,
+    onPlay: (EpisodeMirror) -> Unit
 ) {
     val viewModel: EpisodeLinksViewModel = viewModel(
         factory = AppViewModelProvider.episodeLinks(
@@ -73,6 +74,7 @@ fun EpisodeLinksScreen(
         )
         else -> MirrorList(
             mirrors = state.mirrors,
+            onPlay = onPlay,
             onDownload = { mirror ->
                 viewModel.download(mirror)
                 Toast.makeText(context, queuedMessage, Toast.LENGTH_SHORT).show()
@@ -85,6 +87,7 @@ fun EpisodeLinksScreen(
 @Composable
 private fun MirrorList(
     mirrors: List<EpisodeMirror>,
+    onPlay: (EpisodeMirror) -> Unit,
     onDownload: (EpisodeMirror) -> Unit,
     onCopy: (String) -> Unit
 ) {
@@ -107,6 +110,7 @@ private fun MirrorList(
             items(groupMirrors) { mirror ->
                 MirrorRow(
                     mirror = mirror,
+                    onPlay = { onPlay(mirror) },
                     onDownload = { onDownload(mirror) },
                     onCopy = onCopy
                 )
@@ -125,6 +129,7 @@ private fun MirrorList(
 @Composable
 private fun MirrorRow(
     mirror: EpisodeMirror,
+    onPlay: () -> Unit,
     onDownload: () -> Unit,
     onCopy: (String) -> Unit
 ) {
@@ -162,6 +167,14 @@ private fun MirrorRow(
             }
             if (url != null) {
                 Spacer(Modifier.width(4.dp))
+                IconButton(onClick = onPlay) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_play),
+                        contentDescription = stringResource(R.string.episode_links_play),
+                        modifier = Modifier.size(22.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 IconButton(onClick = { onCopy(url) }) {
                     Icon(
                         painter = painterResource(R.drawable.ic_copy),
