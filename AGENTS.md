@@ -74,6 +74,7 @@ Rencana penambahan (sesuai tahap):
 - `data/remote/` berisi HTTP client, scraper, ekstraktor mirror, dan pemuat tautan episode (Tahap 2, aktif).
 - `downloader/` berisi `DownloadEngine`, `DownloadStorage`, `DownloadService`, dan `DownloadNotifications` (Tahap 3, aktif).
 - `ui/screens/player/` untuk Media3 (Tahap 4, aktif).
+- `data/backup/` untuk cadangan JSON langganan dan preferensi (Tahap 5, aktif).
 - Pengecekan langganan (Tahap 5) berjalan tanpa WorkManager: `SubscriptionChecker` dipanggil saat aplikasi dibuka dan dari tombol periksa manual, dengan batas interval 3 jam yang disimpan di `last_subscription_check`.
 
 Aturan:
@@ -205,7 +206,7 @@ Jangan mengganti versi Kotlin/AGP/Gradle/SDK/library utama tanpa alasan jelas da
 2. **Tahap 2 — Mesin anime: selesai di kode.** Scraper beranda, pencarian, parser daftar episode, metadata detail, ekstraksi mirror, resolver sumber. Menunggu validasi CI.
 3. **Tahap 3 — Download manager: selesai di kode.** Antrean, progres, pause/resume/cancel, retry manual, resume Range, folder SAF, notifikasi foreground, cek ruang penyimpanan, dan fallback mirror. Menunggu uji perangkat.
 4. **Tahap 4 — Video player Media3: selesai di kode.** Streaming mirror lewat ExoPlayer, kontrol dasar, kecepatan putar, dan penanganan gagal. Resume posisi, subtitle, gesture, dan PiP belum ada. Menunggu uji perangkat.
-5. **Tahap 5 — Langganan, notifikasi, statistik, diagnostik, backup/restore.** Sebagian: langganan bisa ditambah dari detail anime, dinonaktifkan, dan dihapus. Sudah ada `SubscriptionChecker` (bandingkan episode terbaru situs dengan `lastEpisode`, batas 3 jam, kunci `last_subscription_check`), notifikasi ringkasan episode baru, mode per langganan (Otomatis/Notifikasi/Nonaktif) dengan chip di layar Langganan, dan auto-unduh episode baru untuk mode Otomatis (menghormati `maxNewEpisodes`, `quality`). Belum ada: WorkManager untuk pengecekan saat aplikasi tertutup, jadwal per jam, statistik, diagnostik, backup/restore.
+5. **Tahap 5 — Langganan, notifikasi, statistik, diagnostik, backup/restore.** Sebagian: langganan bisa ditambah dari detail anime, dinonaktifkan, dan dihapus. Sudah ada `SubscriptionChecker` (bandingkan episode terbaru situs dengan `lastEpisode`, batas 3 jam, kunci `last_subscription_check`), notifikasi ringkasan episode baru, mode per langganan (Otomatis/Notifikasi/Nonaktif) dengan chip di layar Langganan, dan auto-unduh episode baru untuk mode Otomatis (menghormati `maxNewEpisodes`, `quality`). Backup/restore ada di layar Lainnya: `data/backup/BackupManager.kt` menulis JSON berisi langganan dan preferensi ke berkas pilihan pengguna lewat SAF (`CreateDocument`/`OpenDocument`), lalu memulihkannya dengan upsert per `animeUrl`. Berkas video, antrean unduhan, dan riwayat tidak ikut dicadangkan. Belum ada: WorkManager untuk pengecekan saat aplikasi tertutup, jadwal per jam, statistik lanjutan.
 6. **Tahap 6 — Optimasi ukuran, RAM, baterai, stabilitas jaringan.**
 7. **Tahap 7 — Release.**
 

@@ -222,6 +222,15 @@
     <string name="settings_folder_error">Folder tidak dapat diakses.</string>
 
     <string name="more_manage_title">Kelola aplikasi</string>
+    <string name="more_data_title">Data dan cadangan</string>
+    <string name="more_backup_title">Cadangkan data</string>
+    <string name="more_backup_desc">Simpan langganan dan preferensi ke berkas JSON</string>
+    <string name="more_restore_title">Pulihkan data</string>
+    <string name="more_restore_desc">Impor langganan dan preferensi dari berkas cadangan</string>
+    <string name="more_backup_running">Memproses berkas…</string>
+    <string name="more_backup_exported">Cadangan tersimpan: %1$d langganan.</string>
+    <string name="more_backup_imported">Pemulihan selesai: %1$d langganan.</string>
+    <string name="more_backup_failed">Berkas tidak bisa diproses. Pastikan itu berkas cadangan Kuramanime.</string>
     <string name="more_info_title">Informasi</string>
     <string name="more_history_desc">Daftar unduhan yang sudah selesai</string>
     <string name="more_failed_desc">Unduhan yang perlu ditinjau</string>
@@ -232,8 +241,8 @@
     <string name="more_roadmap_title">Status fitur</string>
     <string name="more_roadmap_body">Fitur yang sudah aktif dipakai langsung; sisanya menyusul sesuai tahap.</string>
     <string name="more_roadmap_download">Download manager · aktif</string>
-    <string name="more_roadmap_player">Pemutar video · Tahap 4</string>
-    <string name="more_roadmap_backup">Backup dan restore · Tahap 5</string>
+    <string name="more_roadmap_player">Pemutar video · aktif</string>
+    <string name="more_roadmap_backup">Cadangkan dan pulihkan data · aktif</string>
 
     <string name="about_tagline">Aplikasi Android native untuk mengunduh dan menonton anime.</string>
     <string name="about_status_title">Status pengembangan</string>
@@ -249,7 +258,7 @@
     <string name="about_storage">Penyimpanan data</string>
     <string name="about_storage_value">Database dan preferensi disimpan di penyimpanan internal aplikasi.</string>
     <string name="about_log_path">Path log</string>
-    <string name="about_note">Pencarian, daftar episode, tautan mirror, unduhan, pemutar video, dan pantau langganan sudah aktif. Backup dan pemulihan data belum tersedia.</string>
+    <string name="about_note">Pencarian, daftar episode, tautan mirror, unduhan, pemutar video, dan pantau langganan sudah aktif. Cadangan dan pemulihan langganan serta preferensi tersedia di menu Lainnya.</string>
 
     <string name="notification_channel_downloads">Unduhan</string>
     <string name="notification_channel_downloads_desc">Progres unduhan anime yang sedang berjalan.</string>

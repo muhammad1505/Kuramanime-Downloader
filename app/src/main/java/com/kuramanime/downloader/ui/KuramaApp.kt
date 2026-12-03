@@ -265,7 +265,9 @@ fun KuramaApp(container: AppContainer) {
             composable(KuramaDestination.Subscriptions.route) {
                 SubscriptionsScreen(container = container)
             }
-            composable(KuramaDestination.More.route) { MoreScreen(onNavigate = { navigate(it) }) }
+            composable(KuramaDestination.More.route) {
+                MoreScreen(container = container, onNavigate = { navigate(it) })
+            }
             composable(KuramaDestination.History.route) { HistoryScreen(container = container) }
             composable(KuramaDestination.FailedQueue.route) {
                 FailedQueueScreen(container = container)

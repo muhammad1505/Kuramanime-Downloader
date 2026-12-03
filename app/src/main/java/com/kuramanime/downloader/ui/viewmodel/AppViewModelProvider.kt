@@ -11,6 +11,7 @@ import com.kuramanime.downloader.ui.screens.failed.FailedQueueViewModel
 import com.kuramanime.downloader.ui.screens.history.HistoryViewModel
 import com.kuramanime.downloader.ui.screens.home.HomeViewModel
 import com.kuramanime.downloader.ui.screens.logs.LogsViewModel
+import com.kuramanime.downloader.ui.screens.more.MoreViewModel
 import com.kuramanime.downloader.ui.screens.search.SearchViewModel
 import com.kuramanime.downloader.ui.screens.settings.SettingsViewModel
 import com.kuramanime.downloader.ui.screens.stats.StatsViewModel
@@ -87,5 +88,9 @@ object AppViewModelProvider {
 
     fun logs(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
         initializer { LogsViewModel(container.logRepository) }
+    }
+
+    fun more(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer { MoreViewModel(container.backupManager) }
     }
 }

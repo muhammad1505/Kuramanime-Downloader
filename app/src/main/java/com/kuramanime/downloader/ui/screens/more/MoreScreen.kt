@@ -1,25 +1,44 @@
 package com.kuramanime.downloader.ui.screens.more
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kuramanime.downloader.AppContainer
 import com.kuramanime.downloader.R
 import com.kuramanime.downloader.ui.components.InfoCard
 import com.kuramanime.downloader.ui.components.MoreRow
 import com.kuramanime.downloader.ui.components.SectionTitle
 import com.kuramanime.downloader.ui.navigation.KuramaDestination
+import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
+import java.time.LocalDate
 
 @Composable
-fun MoreScreen(onNavigate: (KuramaDestination) -> Unit) {
+fun MoreScreen(container: AppContainer, onNavigate: (KuramaDestination) -> Unit) {
+    val viewModel: MoreViewModel = viewModel(factory = AppViewModelProvider.more(container))
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val createBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(JSON_MIME)
+    ) { uri -> uri?.let(viewModel::export) }
+    val openBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let(viewModel::restore) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -59,6 +78,30 @@ fun MoreScreen(onNavigate: (KuramaDestination) -> Unit) {
             onClick = { onNavigate(KuramaDestination.Settings) }
         )
 
+        SectionTitle(stringResource(R.string.more_data_title))
+        MoreRow(
+            iconRes = R.drawable.ic_backup,
+            title = stringResource(R.string.more_backup_title),
+            subtitle = stringResource(R.string.more_backup_desc),
+            onClick = {
+                createBackup.launch("kuramanime-backup-${LocalDate.now()}.json")
+            }
+        )
+        MoreRow(
+            iconRes = R.drawable.ic_folder,
+            title = stringResource(R.string.more_restore_title),
+            subtitle = stringResource(R.string.more_restore_desc),
+            onClick = {
+                openBackup.launch(
+                    arrayOf("application/json", "text/plain", "application/octet-stream")
+                )
+            }
+        )
+        if (state.isWorking) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        BackupStatus(state = state)
+
         SectionTitle(stringResource(R.string.more_info_title))
         MoreRow(
             iconRes = R.drawable.ic_about,
@@ -88,3 +131,32 @@ fun MoreScreen(onNavigate: (KuramaDestination) -> Unit) {
         )
     }
 }
+
+@Composable
+private fun BackupStatus(state: MoreUiState) {
+    val text = when {
+        state.isWorking -> stringResource(R.string.more_backup_running)
+        state.failed -> stringResource(R.string.more_backup_failed)
+        state.exportedSubscriptions != null -> stringResource(
+            R.string.more_backup_exported,
+            state.exportedSubscriptions
+        )
+        state.restoredSubscriptions != null -> stringResource(
+            R.string.more_backup_imported,
+            state.restoredSubscriptions
+        )
+        else -> null
+    } ?: return
+
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (state.failed) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    )
+}
+
+private const val JSON_MIME = "application/json"

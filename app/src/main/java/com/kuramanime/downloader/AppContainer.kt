@@ -1,6 +1,7 @@
 package com.kuramanime.downloader
 
 import android.content.Context
+import com.kuramanime.downloader.data.backup.BackupManager
 import com.kuramanime.downloader.data.local.KuramaDatabase
 import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.log.LogRepository
@@ -54,4 +55,9 @@ class AppContainer(context: Context) {
         historyDao = database.historyDao()
     )
     val logRepository = LogRepository(logger)
+    val backupManager = BackupManager(
+        context = appContext,
+        subscriptionDao = database.subscriptionDao(),
+        settingsRepository = settingsRepository
+    )
 }
