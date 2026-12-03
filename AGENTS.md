@@ -73,8 +73,8 @@ android/app/src/main/java/com/kuramanime/downloader/
 Rencana penambahan (sesuai tahap):
 - `data/remote/` berisi HTTP client, scraper, ekstraktor mirror, dan pemuat tautan episode (Tahap 2, aktif).
 - `downloader/` berisi `DownloadEngine`, `DownloadStorage`, `DownloadService`, dan `DownloadNotifications` (Tahap 3, aktif).
-- `player/` untuk Media3 (Tahap 4).
-- `worker/` untuk WorkManager (Tahap 5).
+- `ui/screens/player/` untuk Media3 (Tahap 4, aktif).
+- Pengecekan langganan (Tahap 5) berjalan tanpa WorkManager: `SubscriptionChecker` dipanggil saat aplikasi dibuka dan dari tombol periksa manual, dengan batas interval 3 jam yang disimpan di `last_subscription_check`.
 
 Aturan:
 - Ikuti pola yang ada: Repository untuk akses data, ViewModel + `StateFlow<UiState>`, factory di `AppViewModelProvider`, dependency dirakit di `AppContainer`.
@@ -159,7 +159,7 @@ Aturan:
 
 - Room untuk data terstruktur, DataStore untuk preferensi.
 - Skema Room saat ini versi 2 (`data/local/KuramaDatabase.kt`, migrasi 1→2 menambah `episodeUrl`). Perubahan skema **wajib** migration; jangan memakai `fallbackToDestructiveMigration`.
-- Jangan mengubah nama key DataStore (`theme_mode`, `download_folder_uri`, `default_quality`, `default_source`, `max_connections`, `notifications_enabled`, dan awalan `pos_` pada store `playback`) atau nama enum tersimpan (`DOWNLOADING`, `COMPLETED`, `FAILED`, status lain, mode langganan) tanpa migration.
+- Jangan mengubah nama key DataStore (`theme_mode`, `download_folder_uri`, `default_quality`, `default_source`, `max_connections`, `notifications_enabled`, `last_subscription_check`, dan awalan `pos_` pada store `playback`) atau nama enum tersimpan (`DOWNLOADING`, `COMPLETED`, `FAILED`, status lain, mode langganan) tanpa migration.
 - Jangan menyimpan file video ke database.
 
 ## 10. Logging dan error
@@ -205,7 +205,7 @@ Jangan mengganti versi Kotlin/AGP/Gradle/SDK/library utama tanpa alasan jelas da
 2. **Tahap 2 — Mesin anime: selesai di kode.** Scraper beranda, pencarian, parser daftar episode, metadata detail, ekstraksi mirror, resolver sumber. Menunggu validasi CI.
 3. **Tahap 3 — Download manager: selesai di kode.** Antrean, progres, pause/resume/cancel, retry manual, resume Range, folder SAF, notifikasi foreground, cek ruang penyimpanan, dan fallback mirror. Menunggu uji perangkat.
 4. **Tahap 4 — Video player Media3: selesai di kode.** Streaming mirror lewat ExoPlayer, kontrol dasar, kecepatan putar, dan penanganan gagal. Resume posisi, subtitle, gesture, dan PiP belum ada. Menunggu uji perangkat.
-5. **Tahap 5 — Langganan, notifikasi, statistik, diagnostik, backup/restore.** Sebagian: langganan bisa ditambah dari detail anime, dinonaktifkan, dan dihapus. Pengecekan episode baru, notifikasi, dan auto-download belum ada.
+5. **Tahap 5 — Langganan, notifikasi, statistik, diagnostik, backup/restore.** Sebagian: langganan bisa ditambah dari detail anime, dinonaktifkan, dan dihapus. Sudah ada `SubscriptionChecker` (bandingkan episode terbaru situs dengan `lastEpisode`, batas 3 jam, kunci `last_subscription_check`), notifikasi ringkasan episode baru, mode per langganan (Otomatis/Notifikasi/Nonaktif) dengan chip di layar Langganan, dan auto-unduh episode baru untuk mode Otomatis (menghormati `maxNewEpisodes`, `quality`). Belum ada: WorkManager untuk pengecekan saat aplikasi tertutup, jadwal per jam, statistik, diagnostik, backup/restore.
 6. **Tahap 6 — Optimasi ukuran, RAM, baterai, stabilitas jaringan.**
 7. **Tahap 7 — Release.**
 

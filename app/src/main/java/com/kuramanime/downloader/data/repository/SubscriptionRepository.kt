@@ -2,6 +2,7 @@ package com.kuramanime.downloader.data.repository
 
 import com.kuramanime.downloader.data.local.dao.SubscriptionDao
 import com.kuramanime.downloader.data.local.entity.SubscriptionEntity
+import com.kuramanime.downloader.data.local.model.SubscriptionMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
@@ -39,7 +40,19 @@ class SubscriptionRepository(private val subscriptionDao: SubscriptionDao) {
         subscriptionDao.setEnabled(id, enabled, System.currentTimeMillis())
     }
 
+    suspend fun setMode(id: Long, mode: SubscriptionMode) {
+        subscriptionDao.setMode(id, mode, System.currentTimeMillis())
+    }
+
+    suspend fun setLastEpisode(id: Long, lastEpisode: Double) {
+        subscriptionDao.setLastEpisode(id, lastEpisode, System.currentTimeMillis())
+    }
+
     suspend fun delete(id: Long) {
         subscriptionDao.deleteById(id)
     }
+
+    /** Langganan yang masih dipantau untuk episode baru. */
+    suspend fun activeForCheck(): List<SubscriptionEntity> =
+        subscriptionDao.getAll().filter { it.enabled && it.mode != SubscriptionMode.OFF }
 }

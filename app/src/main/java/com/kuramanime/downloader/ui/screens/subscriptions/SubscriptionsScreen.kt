@@ -4,20 +4,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,12 +34,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuramanime.downloader.AppContainer
 import com.kuramanime.downloader.R
 import com.kuramanime.downloader.data.local.entity.SubscriptionEntity
+import com.kuramanime.downloader.data.local.model.SubscriptionMode
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.LoadingScreen
 import com.kuramanime.downloader.ui.components.StageNote
 import com.kuramanime.downloader.ui.components.labelRes
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
+import com.kuramanime.downloader.util.formatDateTime
 import com.kuramanime.downloader.util.formatEpisodeNumber
 
 @Composable
@@ -57,8 +62,10 @@ fun SubscriptionsScreen(container: AppContainer) {
             note = stringResource(R.string.subscriptions_stage_note)
         )
         else -> SubscriptionList(
-            subscriptions = state.subscriptions,
+            state = state,
+            onCheck = viewModel::checkNow,
             onToggle = { subscription, enabled -> viewModel.setEnabled(subscription.id, enabled) },
+            onMode = { subscription, mode -> viewModel.setMode(subscription.id, mode) },
             onDelete = { subscription -> viewModel.delete(subscription.id) }
         )
     }
@@ -66,8 +73,10 @@ fun SubscriptionsScreen(container: AppContainer) {
 
 @Composable
 private fun SubscriptionList(
-    subscriptions: List<SubscriptionEntity>,
+    state: SubscriptionsUiState,
+    onCheck: () -> Unit,
     onToggle: (SubscriptionEntity, Boolean) -> Unit,
+    onMode: (SubscriptionEntity, SubscriptionMode) -> Unit,
     onDelete: (SubscriptionEntity) -> Unit
 ) {
     LazyColumn(
@@ -75,12 +84,83 @@ private fun SubscriptionList(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { StageNote(text = stringResource(R.string.subscriptions_stage_note)) }
-        items(subscriptions, key = { it.id }) { subscription ->
+        item {
+            CheckHeader(
+                isChecking = state.isChecking,
+                lastCheck = state.lastCheck,
+                newEpisodes = state.checkResult?.newEpisodes,
+                animeWithNewEpisodes = state.checkResult?.animeWithNewEpisodes,
+                queuedDownloads = state.checkResult?.queuedDownloads ?: 0,
+                failed = state.checkFailed,
+                onCheck = onCheck
+            )
+        }
+        items(state.subscriptions, key = { it.id }) { subscription ->
             SubscriptionCard(
                 subscription = subscription,
                 onToggle = { enabled -> onToggle(subscription, enabled) },
+                onMode = { mode -> onMode(subscription, mode) },
                 onDelete = { onDelete(subscription) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CheckHeader(
+    isChecking: Boolean,
+    lastCheck: Long,
+    newEpisodes: Int?,
+    animeWithNewEpisodes: Int?,
+    queuedDownloads: Int,
+    failed: Boolean,
+    onCheck: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StageNote(text = stringResource(R.string.subscriptions_stage_note))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = when {
+                    isChecking -> stringResource(R.string.subscriptions_checking)
+                    failed -> stringResource(R.string.subscriptions_check_failed)
+                    newEpisodes != null && newEpisodes > 0 -> stringResource(
+                        R.string.subscriptions_check_found,
+                        newEpisodes,
+                        animeWithNewEpisodes ?: 0
+                    )
+                    newEpisodes != null -> stringResource(R.string.subscriptions_check_none)
+                    lastCheck > 0L -> stringResource(
+                        R.string.subscriptions_last_check,
+                        formatDateTime(lastCheck)
+                    )
+                    else -> stringResource(R.string.subscriptions_never_checked)
+                },
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(onClick = onCheck, enabled = !isChecking) {
+                if (isChecking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_refresh),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = stringResource(R.string.subscriptions_check_now))
+            }
+        }
+        if (newEpisodes != null && newEpisodes > 0 && queuedDownloads > 0) {
+            Text(
+                text = stringResource(R.string.subscriptions_check_queued, queuedDownloads),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }
@@ -90,6 +170,7 @@ private fun SubscriptionList(
 private fun SubscriptionCard(
     subscription: SubscriptionEntity,
     onToggle: (Boolean) -> Unit,
+    onMode: (SubscriptionMode) -> Unit,
     onDelete: () -> Unit
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -97,16 +178,12 @@ private fun SubscriptionCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = subscription.animeTitle,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                ModePill(modeLabel = stringResource(subscription.mode.labelRes()))
-            }
+            Text(
+                text = subscription.animeTitle,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 text = stringResource(
                     R.string.subscription_last_episode,
@@ -122,6 +199,20 @@ private fun SubscriptionCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            Text(
+                text = stringResource(R.string.subscriptions_mode_label),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SubscriptionMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = subscription.mode == mode,
+                        onClick = { onMode(mode) },
+                        label = { Text(text = stringResource(mode.labelRes())) }
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -141,20 +232,5 @@ private fun SubscriptionCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ModePill(modeLabel: String) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-        contentColor = MaterialTheme.colorScheme.primary
-    ) {
-        Text(
-            text = modeLabel,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall
-        )
     }
 }

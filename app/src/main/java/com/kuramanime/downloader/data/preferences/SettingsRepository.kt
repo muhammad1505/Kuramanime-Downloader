@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
@@ -34,7 +35,8 @@ class SettingsRepository(context: Context) {
                 defaultQuality = SettingsSanitizer.normalizeOptionalText(preferences[Keys.DEFAULT_QUALITY]),
                 defaultSource = SettingsSanitizer.normalizeOptionalText(preferences[Keys.DEFAULT_SOURCE]),
                 maxConnections = SettingsSanitizer.normalizeMaxConnections(preferences[Keys.MAX_CONNECTIONS]),
-                notificationsEnabled = preferences[Keys.NOTIFICATIONS_ENABLED] ?: true
+                notificationsEnabled = preferences[Keys.NOTIFICATIONS_ENABLED] ?: true,
+                lastSubscriptionCheck = preferences[Keys.LAST_SUBSCRIPTION_CHECK] ?: 0L
             )
         }
 
@@ -84,6 +86,10 @@ class SettingsRepository(context: Context) {
         dataStore.edit { preferences -> preferences[Keys.NOTIFICATIONS_ENABLED] = enabled }
     }
 
+    suspend fun setLastSubscriptionCheck(timestamp: Long) {
+        dataStore.edit { preferences -> preferences[Keys.LAST_SUBSCRIPTION_CHECK] = timestamp }
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DOWNLOAD_FOLDER_URI = stringPreferencesKey("download_folder_uri")
@@ -91,5 +97,6 @@ class SettingsRepository(context: Context) {
         val DEFAULT_SOURCE = stringPreferencesKey("default_source")
         val MAX_CONNECTIONS = intPreferencesKey("max_connections")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val LAST_SUBSCRIPTION_CHECK = longPreferencesKey("last_subscription_check")
     }
 }

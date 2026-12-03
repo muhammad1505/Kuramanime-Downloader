@@ -60,7 +60,13 @@ object AppViewModelProvider {
     }
 
     fun subscriptions(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
-        initializer { SubscriptionsViewModel(container.subscriptionRepository) }
+        initializer {
+            SubscriptionsViewModel(
+                repository = container.subscriptionRepository,
+                checker = container.subscriptionChecker,
+                settingsRepository = container.settingsRepository
+            )
+        }
     }
 
     fun history(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {

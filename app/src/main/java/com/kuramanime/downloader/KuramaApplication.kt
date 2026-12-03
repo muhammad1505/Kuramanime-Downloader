@@ -4,11 +4,17 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 class KuramaApplication : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
@@ -17,6 +23,11 @@ class KuramaApplication : Application(), ImageLoaderFactory {
             "App",
             "Kuramanime Downloader ${BuildConfig.VERSION_NAME} dimulai"
         )
+        // Pemeriksaan episode langganan berjalan saat aplikasi dibuka dan
+        // dibatasi intervalnya oleh SubscriptionChecker.
+        appScope.launch {
+            runCatching { container.subscriptionChecker.check() }
+        }
     }
 
     override fun newImageLoader(): ImageLoader {

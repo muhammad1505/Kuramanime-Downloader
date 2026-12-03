@@ -12,8 +12,10 @@ import com.kuramanime.downloader.data.repository.AnimeRepository
 import com.kuramanime.downloader.data.repository.DashboardRepository
 import com.kuramanime.downloader.data.repository.DownloadRepository
 import com.kuramanime.downloader.data.repository.HistoryRepository
+import com.kuramanime.downloader.data.repository.SubscriptionChecker
 import com.kuramanime.downloader.data.repository.SubscriptionRepository
 import com.kuramanime.downloader.downloader.DownloadEngine
+import com.kuramanime.downloader.downloader.SubscriptionNotifications
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -36,6 +38,15 @@ class AppContainer(context: Context) {
     )
     val downloadRepository = DownloadRepository(database.downloadDao(), downloadEngine)
     val subscriptionRepository = SubscriptionRepository(database.subscriptionDao())
+    val subscriptionNotifications = SubscriptionNotifications(appContext)
+    val subscriptionChecker = SubscriptionChecker(
+        subscriptions = subscriptionRepository,
+        animeRepository = animeRepository,
+        downloads = downloadRepository,
+        settingsRepository = settingsRepository,
+        notifications = subscriptionNotifications,
+        logger = logger
+    )
     val historyRepository = HistoryRepository(database.historyDao())
     val dashboardRepository = DashboardRepository(
         subscriptionDao = database.subscriptionDao(),

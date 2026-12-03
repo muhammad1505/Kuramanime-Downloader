@@ -6,5 +6,7 @@ data class AppSettings(
     val defaultQuality: String? = null,
     val defaultSource: String? = null,
     val maxConnections: Int = SettingsSanitizer.DEFAULT_CONNECTIONS,
-    val notificationsEnabled: Boolean = true
+    val notificationsEnabled: Boolean = true,
+    /** Waktu pengecekan episode langganan terakhir, 0 bila belum pernah. */
+    val lastSubscriptionCheck: Long = 0L
 )

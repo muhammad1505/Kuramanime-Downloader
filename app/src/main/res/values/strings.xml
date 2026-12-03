@@ -136,7 +136,16 @@
 
     <string name="subscriptions_empty_title">Belum ada langganan</string>
     <string name="subscriptions_empty_body">Belum ada anime yang dipantau. Buka detail anime lalu ketuk Langganan untuk menambahkannya ke sini.</string>
-    <string name="subscriptions_stage_note">Daftar langganan bisa ditambah, dinonaktifkan, dan dihapus. Pengecekan episode baru otomatis belum berjalan.</string>
+    <string name="subscriptions_stage_note">Episode baru diperiksa saat aplikasi dibuka, paling sering tiap 3 jam. Pilih mode Otomatis untuk langsung mengunduh episode baru.</string>
+    <string name="subscriptions_mode_label">Mode langganan</string>
+    <string name="subscriptions_check_now">Periksa sekarang</string>
+    <string name="subscriptions_checking">Memeriksa episode baru…</string>
+    <string name="subscriptions_check_found">%1$d episode baru dari %2$d anime.</string>
+    <string name="subscriptions_check_none">Tidak ada episode baru.</string>
+    <string name="subscriptions_check_queued">%1$d episode masuk antrean unduhan.</string>
+    <string name="subscriptions_check_failed">Pengecekan gagal. Coba lagi nanti.</string>
+    <string name="subscriptions_last_check">Terakhir diperiksa %1$s</string>
+    <string name="subscriptions_never_checked">Belum pernah diperiksa</string>
     <string name="anime_detail_subscribe">Langganan</string>
     <string name="anime_detail_unsubscribe">Berhenti langganan</string>
     <string name="subscriptions_delete">Hapus langganan</string>
@@ -240,7 +249,7 @@
     <string name="about_storage">Penyimpanan data</string>
     <string name="about_storage_value">Database dan preferensi disimpan di penyimpanan internal aplikasi.</string>
     <string name="about_log_path">Path log</string>
-    <string name="about_note">Pencarian, daftar episode, tautan mirror, dan unduhan sudah aktif. Pemutar video, langganan otomatis, dan backup belum diimplementasikan.</string>
+    <string name="about_note">Pencarian, daftar episode, tautan mirror, unduhan, pemutar video, dan pantau langganan sudah aktif. Backup dan pemulihan data belum tersedia.</string>
 
     <string name="notification_channel_downloads">Unduhan</string>
     <string name="notification_channel_downloads_desc">Progres unduhan anime yang sedang berjalan.</string>
@@ -248,4 +257,10 @@
     <string name="notification_download_progress">%1$d%% selesai</string>
     <string name="notification_download_waiting">Menyiapkan unduhan…</string>
     <string name="notification_download_idle">Unduhan selesai</string>
+
+    <string name="notification_channel_subscriptions">Episode baru</string>
+    <string name="notification_channel_subscriptions_desc">Info saat anime langganan punya episode baru.</string>
+    <string name="notification_new_episodes_title">Episode baru tersedia</string>
+    <string name="notification_new_episodes_text">%1$d episode baru: %2$s.</string>
+    <string name="notification_new_episodes_queued">%1$d episode masuk antrean unduhan.</string>
 </resources>
