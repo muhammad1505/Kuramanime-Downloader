@@ -200,9 +200,8 @@ private class SessionCookieJar : CookieJar {
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
-        val stored = runCatching { manager.get(url.toUri()) }.getOrNull() ?: return emptyList()
-        return stored.flatMap { (name, values) ->
-            values.mapNotNull { value -> Cookie.parse(url, "$name=$value") }
-        }
+        val stored = runCatching { manager.cookieStore.get(url.toUri()) }.getOrNull()
+            ?: return emptyList()
+        return stored.mapNotNull { cookie -> Cookie.parse(url, "${cookie.name}=${cookie.value}") }
     }
 }

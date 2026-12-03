@@ -41,8 +41,8 @@ object MirrorExtractor {
 
         for (element in scope.getAllElements()) {
             for (textNode in element.textNodes()) {
-                if (QUALITY_PATTERN.containsMatchIn(textNode.text)) {
-                    quality = cleanText(textNode.text)
+                if (QUALITY_PATTERN.containsMatchIn(textNode.text())) {
+                    quality = cleanText(textNode.text())
                 }
             }
 
