@@ -153,13 +153,13 @@ Aturan:
 
 ## 8. Pemutar video (Tahap 4)
 
-`ui/screens/player/PlayerScreen.kt` memakai Media3 ExoPlayer + `PlayerView` (`media3-exoplayer` dan `media3-ui` 1.11.1). Sumbernya tautan mirror episode yang sama dengan unduhan, dikirim dengan `Referer` dan User-Agent situs. Sudah ada: autoplay, kontrol bawaan (play/pause/seek), kecepatan 0,5×–2×, layar tetap menyala, jeda saat aplikasi tidak terlihat, serta pesan gagal berbahasa Indonesia dengan tombol coba ulang. Belum ada: resume posisi, playlist episode, subtitle/audio track, gesture, dan PiP. Player wajib dilepas saat layar ditinggalkan; jangan membundel codec besar.
+`ui/screens/player/PlayerScreen.kt` memakai Media3 ExoPlayer + `PlayerView` (`media3-exoplayer` dan `media3-ui` 1.11.1). Sumbernya tautan mirror episode yang sama dengan unduhan, dikirim dengan `Referer` dan User-Agent situs. Sudah ada: autoplay, kontrol bawaan (play/pause/seek), kecepatan 0,5×–2×, layar tetap menyala, jeda saat aplikasi tidak terlihat, pesan gagal berbahasa Indonesia dengan tombol coba ulang, serta resume posisi tontonan per episode (`PlaybackPositionStore`, DataStore `playback`, posisi disimpan tiap 5 detik dan saat layar ditinggalkan; episode yang hampir selesai mulai dari awal). Belum ada: playlist episode, subtitle/audio track, gesture, dan PiP. Player wajib dilepas saat layar ditinggalkan; jangan membundel codec besar.
 
 ## 9. Database dan penyimpanan
 
 - Room untuk data terstruktur, DataStore untuk preferensi.
 - Skema Room saat ini versi 2 (`data/local/KuramaDatabase.kt`, migrasi 1→2 menambah `episodeUrl`). Perubahan skema **wajib** migration; jangan memakai `fallbackToDestructiveMigration`.
-- Jangan mengubah nama key DataStore (`theme_mode`, `download_folder_uri`, `default_quality`, `default_source`, `max_connections`, `notifications_enabled`) atau nama enum tersimpan (`DOWNLOADING`, `COMPLETED`, `FAILED`, status lain, mode langganan) tanpa migration.
+- Jangan mengubah nama key DataStore (`theme_mode`, `download_folder_uri`, `default_quality`, `default_source`, `max_connections`, `notifications_enabled`, dan awalan `pos_` pada store `playback`) atau nama enum tersimpan (`DOWNLOADING`, `COMPLETED`, `FAILED`, status lain, mode langganan) tanpa migration.
 - Jangan menyimpan file video ke database.
 
 ## 10. Logging dan error

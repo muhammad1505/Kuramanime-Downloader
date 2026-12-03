@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,11 +43,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.kuramanime.downloader.R
+import com.kuramanime.downloader.data.preferences.PlaybackPositionStore
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 private const val REFERER = "https://kuramanime.com/"
+private const val SAVE_INTERVAL_MS = 5_000L
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
@@ -56,9 +61,18 @@ private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
  * Sumber video adalah tautan mirror yang sama dengan unduhan, jadi sebagian
  * host mungkin menolak diputar langsung; kegagalan ditampilkan ke pengguna
  * tanpa stack trace dan bisa dicoba ulang atau diganti mirror lain.
+ *
+ * Posisi tontonan disimpan berkala per [resumeKey] dan dipulihkan saat episode
+ * dibuka lagi; episode yang hampir selesai akan mulai dari awal.
  */
 @Composable
-fun PlayerScreen(url: String, title: String, quality: String) {
+fun PlayerScreen(
+    url: String,
+    title: String,
+    quality: String,
+    resumeKey: String,
+    positions: PlaybackPositionStore
+) {
     if (url.isBlank()) {
         EmptyStateScreen(
             iconRes = R.drawable.ic_play,
@@ -74,6 +88,8 @@ fun PlayerScreen(url: String, title: String, quality: String) {
     var attempt by remember { mutableIntStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var speed by remember { mutableFloatStateOf(1f) }
+
+    val positionKey = resumeKey.ifBlank { url }
 
     val player = remember(url, attempt) {
         val dataSourceFactory = DefaultHttpDataSource.Factory()
@@ -93,11 +109,38 @@ fun PlayerScreen(url: String, title: String, quality: String) {
             override fun onPlayerError(error: PlaybackException) {
                 errorMessage = failedMessage
             }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    positions.saveAsync(positionKey, 0L, 0L)
+                }
+            }
         }
         player.addListener(listener)
         onDispose {
+            val duration = player.duration
+            if (duration > 0L) {
+                positions.saveAsync(positionKey, player.currentPosition, duration)
+            }
             player.removeListener(listener)
             player.release()
+        }
+    }
+
+    LaunchedEffect(player, positionKey) {
+        val saved = positions.positionMs(positionKey)
+        if (saved > 0L) {
+            player.seekTo(saved)
+        }
+    }
+
+    LaunchedEffect(player, positionKey) {
+        while (isActive) {
+            delay(SAVE_INTERVAL_MS)
+            val duration = player.duration
+            if (player.isPlaying && duration > 0L) {
+                positions.save(positionKey, player.currentPosition, duration)
+            }
         }
     }
 
@@ -106,7 +149,13 @@ fun PlayerScreen(url: String, title: String, quality: String) {
         onDispose { hostView.keepScreenOn = false }
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        val duration = player.duration
+        if (duration > 0L) {
+            positions.saveAsync(positionKey, player.currentPosition, duration)
+        }
+        player.pause()
+    }
 
     val error = errorMessage
     if (error != null) {

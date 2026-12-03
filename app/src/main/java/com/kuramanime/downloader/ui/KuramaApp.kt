@@ -215,9 +215,10 @@ fun KuramaApp(container: AppContainer) {
                 )
             ) { entry ->
                 val episodeAnimeTitle = entry.arguments?.getString("title").orEmpty()
+                val episodePageUrl = entry.arguments?.getString("url").orEmpty()
                 EpisodeLinksScreen(
                     container = container,
-                    episodeUrl = entry.arguments?.getString("url").orEmpty(),
+                    episodeUrl = episodePageUrl,
                     animeTitle = episodeAnimeTitle,
                     episodeNumber = entry.arguments?.getString("ep")?.toIntOrNull() ?: 0,
                     onPlay = { mirror ->
@@ -225,7 +226,8 @@ fun KuramaApp(container: AppContainer) {
                             navController.navigate(
                                 "player?url=${Uri.encode(streamUrl)}" +
                                     "&title=${Uri.encode(episodeAnimeTitle)}" +
-                                    "&quality=${Uri.encode(mirror.quality)}"
+                                    "&quality=${Uri.encode(mirror.quality)}" +
+                                    "&page=${Uri.encode(episodePageUrl)}"
                             ) {
                                 launchSingleTop = true
                             }
@@ -244,13 +246,19 @@ fun KuramaApp(container: AppContainer) {
                     navArgument("quality") {
                         type = NavType.StringType
                         defaultValue = ""
+                    },
+                    navArgument("page") {
+                        type = NavType.StringType
+                        defaultValue = ""
                     }
                 )
             ) { entry ->
                 PlayerScreen(
                     url = entry.arguments?.getString("url").orEmpty(),
                     title = entry.arguments?.getString("title").orEmpty(),
-                    quality = entry.arguments?.getString("quality").orEmpty()
+                    quality = entry.arguments?.getString("quality").orEmpty(),
+                    resumeKey = entry.arguments?.getString("page").orEmpty(),
+                    positions = container.playbackPositions
                 )
             }
             composable(KuramaDestination.Downloads.route) { DownloadsScreen(container = container) }

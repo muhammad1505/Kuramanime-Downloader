@@ -4,6 +4,7 @@ import android.content.Context
 import com.kuramanime.downloader.data.local.KuramaDatabase
 import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.log.LogRepository
+import com.kuramanime.downloader.data.preferences.PlaybackPositionStore
 import com.kuramanime.downloader.data.preferences.SettingsRepository
 import com.kuramanime.downloader.data.remote.EpisodeLinkLoader
 import com.kuramanime.downloader.data.remote.KuramaHttpClient
@@ -20,6 +21,7 @@ class AppContainer(context: Context) {
     val logger = FileLogger(appContext)
     val database = KuramaDatabase.create(appContext)
     val settingsRepository = SettingsRepository(appContext)
+    val playbackPositions = PlaybackPositionStore(appContext)
     val httpClient = KuramaHttpClient()
     val episodeLinkLoader = EpisodeLinkLoader(httpClient)
     val animeRepository = AnimeRepository(httpClient, episodeLinkLoader, logger)
