@@ -8,6 +8,8 @@ import com.kuramanime.downloader.work.SubscriptionCheckWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
@@ -29,9 +31,15 @@ class KuramaApplication : Application(), ImageLoaderFactory {
         appScope.launch {
             runCatching { container.subscriptionChecker.check() }
         }
-        // Pemeriksaan latar belakang untuk mode Notifikasi.
+        // Pemeriksaan latar belakang untuk mode Notifikasi, mengikuti jadwal
+        // yang dipilih di Pengaturan; perubahan jadwal langsung dijadwalkan ulang.
         appScope.launch {
-            runCatching { SubscriptionCheckWorker.schedule(this@KuramaApplication) }
+            container.settingsRepository.settings
+                .map { it.subscriptionIntervalHours }
+                .distinctUntilChanged()
+                .collect { hours ->
+                    runCatching { SubscriptionCheckWorker.schedule(this@KuramaApplication, hours) }
+                }
         }
     }
 

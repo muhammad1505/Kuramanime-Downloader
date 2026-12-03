@@ -44,6 +44,15 @@ class SubscriptionRepository(private val subscriptionDao: SubscriptionDao) {
         subscriptionDao.setMode(id, mode, System.currentTimeMillis())
     }
 
+    /** 0 berarti semua episode baru diunduh tanpa batas. */
+    suspend fun setMaxNewEpisodes(id: Long, maxNewEpisodes: Int) {
+        subscriptionDao.setMaxNewEpisodes(
+            id,
+            maxNewEpisodes.coerceAtLeast(0),
+            System.currentTimeMillis()
+        )
+    }
+
     suspend fun setLastEpisode(id: Long, lastEpisode: Double) {
         subscriptionDao.setLastEpisode(id, lastEpisode, System.currentTimeMillis())
     }

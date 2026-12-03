@@ -23,8 +23,8 @@ data class SubscriptionCheckResult(
  * Memeriksa episode baru pada anime langganan, lalu menjalankan aksi sesuai
  * [SubscriptionMode]: notifikasi saja atau sekaligus mengunduhnya.
  *
- * Pengecekan biasa dibatasi satu kali per [MIN_INTERVAL_MS] agar pembukaan
- * aplikasi berulang tidak membanjiri situs sumber. Pengecekan manual
+ * Pengecekan biasa dibatasi satu kali per interval pengaturan (bawaan 3 jam)
+ * agar pembukaan aplikasi berulang tidak membanjiri situs sumber. Pengecekan manual
  * ([force]) mengabaikan batas tersebut. Waktu percobaan dicatat sebelum
  * jaringan dipakai, supaya kegagalan tidak memicu percobaan beruntun.
  */
@@ -51,7 +51,8 @@ class SubscriptionChecker(
     ): SubscriptionCheckResult? = mutex.withLock<SubscriptionCheckResult?> {
         val settings = settingsRepository.settings.first()
         val now = System.currentTimeMillis()
-        if (!force && now - settings.lastSubscriptionCheck < MIN_INTERVAL_MS) {
+        val minIntervalMs = settings.subscriptionIntervalHours * HOUR_MS
+        if (!force && now - settings.lastSubscriptionCheck < minIntervalMs) {
             return@withLock null
         }
         settingsRepository.setLastSubscriptionCheck(now)
@@ -162,6 +163,6 @@ class SubscriptionChecker(
 
     private companion object {
         const val TAG = "Langganan"
-        const val MIN_INTERVAL_MS = 3 * 60 * 60 * 1000L
+        const val HOUR_MS = 60 * 60 * 1000L
     }
 }

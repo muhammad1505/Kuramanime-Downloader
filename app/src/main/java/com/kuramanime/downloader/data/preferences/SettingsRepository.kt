@@ -36,6 +36,9 @@ class SettingsRepository(context: Context) {
                 defaultSource = SettingsSanitizer.normalizeOptionalText(preferences[Keys.DEFAULT_SOURCE]),
                 maxConnections = SettingsSanitizer.normalizeMaxConnections(preferences[Keys.MAX_CONNECTIONS]),
                 notificationsEnabled = preferences[Keys.NOTIFICATIONS_ENABLED] ?: true,
+                subscriptionIntervalHours = SettingsSanitizer.normalizeIntervalHours(
+                    preferences[Keys.SUBSCRIPTION_INTERVAL_HOURS]
+                ),
                 lastSubscriptionCheck = preferences[Keys.LAST_SUBSCRIPTION_CHECK] ?: 0L
             )
         }
@@ -86,6 +89,13 @@ class SettingsRepository(context: Context) {
         dataStore.edit { preferences -> preferences[Keys.NOTIFICATIONS_ENABLED] = enabled }
     }
 
+    suspend fun setSubscriptionIntervalHours(value: Int) {
+        dataStore.edit { preferences ->
+            preferences[Keys.SUBSCRIPTION_INTERVAL_HOURS] =
+                SettingsSanitizer.normalizeIntervalHours(value)
+        }
+    }
+
     suspend fun setLastSubscriptionCheck(timestamp: Long) {
         dataStore.edit { preferences -> preferences[Keys.LAST_SUBSCRIPTION_CHECK] = timestamp }
     }
@@ -97,6 +107,7 @@ class SettingsRepository(context: Context) {
         val DEFAULT_SOURCE = stringPreferencesKey("default_source")
         val MAX_CONNECTIONS = intPreferencesKey("max_connections")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val SUBSCRIPTION_INTERVAL_HOURS = intPreferencesKey("subscription_interval_hours")
         val LAST_SUBSCRIPTION_CHECK = longPreferencesKey("last_subscription_check")
     }
 }

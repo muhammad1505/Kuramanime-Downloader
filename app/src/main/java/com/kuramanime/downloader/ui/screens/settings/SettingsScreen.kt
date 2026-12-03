@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -64,6 +65,7 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
     var folderError by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
+    var showIntervalDialog by remember { mutableStateOf(false) }
     var pendingConnections by remember(state.settings.maxConnections) {
         mutableFloatStateOf(state.settings.maxConnections.toFloat())
     }
@@ -244,6 +246,21 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
                     onCheckedChange = { viewModel.setNotificationsEnabled(it) }
                 )
             }
+            HorizontalDivider()
+            SettingsRow(
+                title = stringResource(R.string.settings_interval),
+                value = stringResource(
+                    R.string.settings_interval_value,
+                    settings.subscriptionIntervalHours
+                ),
+                onClick = { showIntervalDialog = true }
+            )
+            Text(
+                text = stringResource(R.string.settings_interval_note),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         SectionTitle(stringResource(R.string.more_manage_title))
@@ -270,6 +287,17 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
             onConfirm = { value ->
                 viewModel.setDefaultQuality(value)
                 showQualityDialog = false
+            }
+        )
+    }
+
+    if (showIntervalDialog) {
+        IntervalDialog(
+            current = settings.subscriptionIntervalHours,
+            onDismiss = { showIntervalDialog = false },
+            onSelect = { hours ->
+                viewModel.setSubscriptionIntervalHours(hours)
+                showIntervalDialog = false
             }
         )
     }
@@ -312,6 +340,39 @@ private fun SettingsRow(title: String, value: String, onClick: () -> Unit) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+@Composable
+private fun IntervalDialog(current: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_interval_dialog_title)) },
+        text = {
+            Column {
+                SettingsSanitizer.INTERVAL_HOURS_OPTIONS.forEach { hours ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(hours) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = current == hours, onClick = { onSelect(hours) })
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(R.string.settings_interval_value, hours),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
+    )
 }
 
 @Composable

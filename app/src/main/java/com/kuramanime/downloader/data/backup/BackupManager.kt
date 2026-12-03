@@ -46,6 +46,7 @@ class BackupManager(
                     put("defaultSource", settings.defaultSource ?: JSONObject.NULL)
                     put("maxConnections", settings.maxConnections)
                     put("notificationsEnabled", settings.notificationsEnabled)
+                    put("subscriptionIntervalHours", settings.subscriptionIntervalHours)
                 }
             )
             put(
@@ -135,6 +136,14 @@ class BackupManager(
             if (settings.has("notificationsEnabled")) {
                 settingsRepository.setNotificationsEnabled(
                     settings.optBoolean("notificationsEnabled", true)
+                )
+            }
+            if (settings.has("subscriptionIntervalHours")) {
+                settingsRepository.setSubscriptionIntervalHours(
+                    settings.optInt(
+                        "subscriptionIntervalHours",
+                        SettingsSanitizer.DEFAULT_INTERVAL_HOURS
+                    )
                 )
             }
         }

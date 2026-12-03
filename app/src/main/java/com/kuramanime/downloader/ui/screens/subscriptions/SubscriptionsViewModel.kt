@@ -82,6 +82,12 @@ class SubscriptionsViewModel(
         }
     }
 
+    fun setMaxNewEpisodes(id: Long, maxNewEpisodes: Int) {
+        viewModelScope.launch {
+            runCatching { repository.setMaxNewEpisodes(id, maxNewEpisodes) }
+        }
+    }
+
     fun delete(id: Long) {
         viewModelScope.launch {
             runCatching { repository.delete(id) }

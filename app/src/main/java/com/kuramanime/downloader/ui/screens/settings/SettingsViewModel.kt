@@ -48,6 +48,9 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setNotificationsEnabled(enabled: Boolean) =
         update { repository.setNotificationsEnabled(enabled) }
 
+    fun setSubscriptionIntervalHours(hours: Int) =
+        update { repository.setSubscriptionIntervalHours(hours) }
+
     fun clearWriteError() {
         _writeError.value = null
     }

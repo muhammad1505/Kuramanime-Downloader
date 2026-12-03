@@ -28,6 +28,9 @@ interface SubscriptionDao {
     @Query("UPDATE subscriptions SET mode = :mode, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setMode(id: Long, mode: SubscriptionMode, updatedAt: Long)
 
+    @Query("UPDATE subscriptions SET maxNewEpisodes = :maxNewEpisodes, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setMaxNewEpisodes(id: Long, maxNewEpisodes: Int, updatedAt: Long)
+
     @Query("UPDATE subscriptions SET lastEpisode = :lastEpisode, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setLastEpisode(id: Long, lastEpisode: Double, updatedAt: Long)
 

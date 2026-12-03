@@ -41,12 +41,14 @@ class SubscriptionCheckWorker(
     companion object {
         private const val TAG = "Worker"
         private const val UNIQUE_WORK = "subscription-check"
-        private val INTERVAL_HOURS = 3L
 
-        /** Aman dipanggil berulang; jadwal lama diperbarui, bukan digandakan. */
-        fun schedule(context: Context) {
+        /**
+         * Aman dipanggil berulang; jadwal lama diperbarui, bukan digandakan.
+         * [intervalHours] berasal dari pengaturan pengguna, minimal satu jam.
+         */
+        fun schedule(context: Context, intervalHours: Int) {
             val request = PeriodicWorkRequestBuilder<SubscriptionCheckWorker>(
-                INTERVAL_HOURS,
+                intervalHours.coerceAtLeast(1).toLong(),
                 TimeUnit.HOURS
             )
                 .setConstraints(

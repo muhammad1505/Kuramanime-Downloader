@@ -33,6 +33,7 @@
     <string name="action_close">Tutup</string>
     <string name="action_pick_folder">Pilih folder</string>
     <string name="action_use_default">Gunakan default</string>
+    <string name="action_change">Ubah</string>
 
     <string name="common_loading">Memuat…</string>
     <string name="common_error">Terjadi kesalahan</string>
@@ -136,7 +137,7 @@
 
     <string name="subscriptions_empty_title">Belum ada langganan</string>
     <string name="subscriptions_empty_body">Belum ada anime yang dipantau. Buka detail anime lalu ketuk Langganan untuk menambahkannya ke sini.</string>
-    <string name="subscriptions_stage_note">Episode baru diperiksa saat aplikasi dibuka, paling sering tiap 3 jam. Pilih mode Otomatis untuk langsung mengunduh episode baru.</string>
+    <string name="subscriptions_stage_note">Episode baru diperiksa saat aplikasi dibuka dan di latar belakang sesuai jadwal di Pengaturan. Pilih mode Otomatis untuk langsung mengunduh episode baru.</string>
     <string name="subscriptions_mode_label">Mode langganan</string>
     <string name="subscriptions_check_now">Periksa sekarang</string>
     <string name="subscriptions_checking">Memeriksa episode baru…</string>
@@ -150,6 +151,11 @@
     <string name="anime_detail_unsubscribe">Berhenti langganan</string>
     <string name="subscriptions_delete">Hapus langganan</string>
     <string name="subscriptions_toggle">Aktifkan langganan</string>
+    <string name="subscriptions_limit_label">Batas episode baru</string>
+    <string name="subscriptions_limit_all">Semua episode baru</string>
+    <string name="subscriptions_limit_value">%1$d episode terbaru</string>
+    <string name="subscriptions_limit_dialog_title">Batas episode baru</string>
+    <string name="subscriptions_limit_note">Berlaku untuk mode Otomatis saat beberapa episode baru muncul sekaligus. Episode lainnya tetap ada di daftar episode.</string>
     <string name="subscriptions_error">Gagal memuat daftar langganan.</string>
     <string name="subscription_last_episode">Episode terakhir: %1$s</string>
     <string name="subscription_mode_auto">Otomatis</string>
@@ -207,6 +213,10 @@
     <string name="settings_quality_dialog_title">Kualitas default</string>
     <string name="settings_source_dialog_title">Sumber default</string>
     <string name="settings_quality_hint">Contoh: MKV 720p</string>
+    <string name="settings_interval">Jadwal pengecekan</string>
+    <string name="settings_interval_value">Setiap %1$d jam</string>
+    <string name="settings_interval_dialog_title">Jadwal pengecekan episode</string>
+    <string name="settings_interval_note">Pengecekan latar belakang hanya memproses langganan bermode Notifikasi. Mode Otomatis dijalankan saat aplikasi dibuka.</string>
     <string name="settings_source_hint">Contoh: Mirror utama</string>
     <string name="settings_optional_hint">Kosongkan untuk otomatis.</string>
     <string name="settings_connections">Koneksi paralel</string>

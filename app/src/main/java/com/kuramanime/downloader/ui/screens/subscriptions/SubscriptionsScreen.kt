@@ -1,5 +1,6 @@
 package com.kuramanime.downloader.ui.screens.subscriptions
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -18,11 +20,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -66,6 +72,9 @@ fun SubscriptionsScreen(container: AppContainer) {
             onCheck = viewModel::checkNow,
             onToggle = { subscription, enabled -> viewModel.setEnabled(subscription.id, enabled) },
             onMode = { subscription, mode -> viewModel.setMode(subscription.id, mode) },
+            onMaxNewEpisodes = { subscription, limit ->
+                viewModel.setMaxNewEpisodes(subscription.id, limit)
+            },
             onDelete = { subscription -> viewModel.delete(subscription.id) }
         )
     }
@@ -77,6 +86,7 @@ private fun SubscriptionList(
     onCheck: () -> Unit,
     onToggle: (SubscriptionEntity, Boolean) -> Unit,
     onMode: (SubscriptionEntity, SubscriptionMode) -> Unit,
+    onMaxNewEpisodes: (SubscriptionEntity, Int) -> Unit,
     onDelete: (SubscriptionEntity) -> Unit
 ) {
     LazyColumn(
@@ -100,6 +110,7 @@ private fun SubscriptionList(
                 subscription = subscription,
                 onToggle = { enabled -> onToggle(subscription, enabled) },
                 onMode = { mode -> onMode(subscription, mode) },
+                onMaxNewEpisodes = { limit -> onMaxNewEpisodes(subscription, limit) },
                 onDelete = { onDelete(subscription) }
             )
         }
@@ -171,8 +182,11 @@ private fun SubscriptionCard(
     subscription: SubscriptionEntity,
     onToggle: (Boolean) -> Unit,
     onMode: (SubscriptionMode) -> Unit,
+    onMaxNewEpisodes: (Int) -> Unit,
     onDelete: () -> Unit
 ) {
+    var showLimitDialog by remember { mutableStateOf(false) }
+
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -214,6 +228,10 @@ private fun SubscriptionCard(
                     )
                 }
             }
+            LimitRow(
+                maxNewEpisodes = subscription.maxNewEpisodes,
+                onChange = { showLimitDialog = true }
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.subscriptions_toggle),
@@ -233,4 +251,84 @@ private fun SubscriptionCard(
             }
         }
     }
+
+    if (showLimitDialog) {
+        LimitDialog(
+            current = subscription.maxNewEpisodes,
+            onDismiss = { showLimitDialog = false },
+            onSelect = { limit ->
+                onMaxNewEpisodes(limit)
+                showLimitDialog = false
+            }
+        )
+    }
 }
+
+@Composable
+private fun LimitRow(maxNewEpisodes: Int, onChange: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.subscriptions_limit_label),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = if (maxNewEpisodes > 0) {
+                    stringResource(R.string.subscriptions_limit_value, maxNewEpisodes)
+                } else {
+                    stringResource(R.string.subscriptions_limit_all)
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        TextButton(onClick = onChange) {
+            Text(text = stringResource(R.string.action_change))
+        }
+    }
+}
+
+@Composable
+private fun LimitDialog(current: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.subscriptions_limit_dialog_title)) },
+        text = {
+            Column {
+                LIMIT_OPTIONS.forEach { limit ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(limit) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = current == limit, onClick = { onSelect(limit) })
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (limit > 0) {
+                                stringResource(R.string.subscriptions_limit_value, limit)
+                            } else {
+                                stringResource(R.string.subscriptions_limit_all)
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.subscriptions_limit_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        }
+    )
+}
+
+/** 0 berarti tanpa batas. */
+private val LIMIT_OPTIONS = listOf(0, 1, 2, 3, 5, 10)
