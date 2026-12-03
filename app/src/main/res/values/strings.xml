@@ -40,9 +40,8 @@
     <string name="common_stage_next">Berikutnya</string>
     <string name="common_stage_planned">Direncanakan</string>
 
-    <string name="home_hero_badge">KURAMANIME DOWNLOADER</string>
-    <string name="home_hero_title">Nonton anime favoritmu, kapan saja, di mana saja</string>
-    <string name="home_hero_body">Cari anime, pilih kualitas, lalu unduh langsung dari situs sumber.</string>
+    <string name="home_hero_title">Selamat Datang di Kuramanime Downloader</string>
+    <string name="home_hero_body">Download dan tonton anime favoritmu dengan mudah!</string>
     <string name="home_hero_action">Mulai Sekarang</string>
     <string name="home_latest_title">Anime Terbaru</string>
     <string name="home_latest_empty">Belum ada anime terbaru yang dapat dimuat.</string>

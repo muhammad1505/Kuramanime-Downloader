@@ -1,9 +1,15 @@
 package com.kuramanime.downloader.ui
 
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -16,10 +22,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -43,6 +54,8 @@ import com.kuramanime.downloader.ui.screens.search.SearchScreen
 import com.kuramanime.downloader.ui.screens.settings.SettingsScreen
 import com.kuramanime.downloader.ui.screens.stats.StatsScreen
 import com.kuramanime.downloader.ui.screens.subscriptions.SubscriptionsScreen
+
+private val BRAND_LOGO_SIZE = 36.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,17 +89,31 @@ fun KuramaApp(container: AppContainer) {
             TopAppBar(
                 title = {
                     if (isHome) {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.app_brand_name),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(R.drawable.brand_logo),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(BRAND_LOGO_SIZE)
+                                    .clip(RoundedCornerShape(10.dp))
                             )
-                            Text(
-                                text = stringResource(R.string.app_brand_subtitle),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.app_brand_name),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    fontStyle = FontStyle.Italic
+                                )
+                                Text(
+                                    text = stringResource(R.string.app_brand_subtitle),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontStyle = FontStyle.Italic,
+                                    letterSpacing = 1.2.sp
+                                )
+                            }
                         }
                     } else {
                         Text(stringResource(currentDestination?.titleRes ?: R.string.app_name))

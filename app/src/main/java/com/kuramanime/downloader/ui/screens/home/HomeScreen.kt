@@ -36,7 +36,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuramanime.downloader.AppContainer
@@ -50,7 +49,6 @@ import com.kuramanime.downloader.ui.components.StatCard
 import com.kuramanime.downloader.ui.navigation.KuramaDestination
 import com.kuramanime.downloader.ui.theme.HeroGradientEnd
 import com.kuramanime.downloader.ui.theme.HeroGradientStart
-import com.kuramanime.downloader.ui.theme.PurpleDeep
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 
 @Composable
@@ -130,15 +128,9 @@ private fun HeroCard(onStart: () -> Unit) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = stringResource(R.string.home_hero_badge),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.78f),
-                letterSpacing = 1.6.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
                 text = stringResource(R.string.home_hero_title),
                 style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
                 color = Color.White
             )
             Text(
@@ -149,9 +141,10 @@ private fun HeroCard(onStart: () -> Unit) {
             Spacer(Modifier.height(2.dp))
             Button(
                 onClick = onStart,
+                modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = PurpleDeep
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White
                 )
             ) {
                 Text(stringResource(R.string.home_hero_action))
