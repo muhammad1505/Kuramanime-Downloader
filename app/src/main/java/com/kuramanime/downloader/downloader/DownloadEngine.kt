@@ -9,8 +9,10 @@ import com.kuramanime.downloader.data.local.model.DownloadStatus
 import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.preferences.SettingsRepository
 import com.kuramanime.downloader.data.preferences.SettingsSanitizer
+import com.kuramanime.downloader.data.remote.EpisodeMirror
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
 import com.kuramanime.downloader.data.remote.SiteException
+import com.kuramanime.downloader.util.formatFileSize
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -33,6 +35,9 @@ import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
+/** Ruang penyimpanan tidak cukup untuk menyelesaikan unduhan. */
+private class DownloadSpaceException(message: String) : Exception(message)
+
 /**
  * Antrean unduhan berbasis OkHttp dengan resume HTTP Range.
  *
@@ -45,7 +50,9 @@ class DownloadEngine(
     private val downloadDao: DownloadDao,
     private val historyDao: HistoryDao,
     settingsRepository: SettingsRepository,
-    private val logger: FileLogger
+    private val logger: FileLogger,
+    /** Mengambil daftar mirror terbaru untuk sebuah halaman episode. */
+    private val resolveMirrors: suspend (episodeUrl: String) -> List<EpisodeMirror>
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -148,7 +155,7 @@ class DownloadEngine(
     }
 
     private suspend fun download(id: Long) {
-        val entity = downloadDao.findById(id) ?: return
+        var entity = downloadDao.findById(id) ?: return
         if (entity.status == DownloadStatus.COMPLETED) {
             return
         }
@@ -166,37 +173,112 @@ class DownloadEngine(
 
         downloadDao.updateStatus(id, DownloadStatus.DOWNLOADING, null, now())
         _downloading.update { it + 1 }
+        val triedUrls = mutableSetOf(entity.url)
         try {
-            val result = transfer(entity, fileName)
-            downloadDao.updateProgress(id, result.bytes, result.totalBytes, now())
-            downloadDao.updateStatus(id, DownloadStatus.COMPLETED, null, now())
-            historyDao.insert(
-                HistoryEntity(
-                    animeTitle = entity.animeTitle,
-                    episode = entity.episode,
-                    quality = entity.quality,
-                    source = entity.source,
-                    filePath = result.filePath,
-                    fileSize = result.bytes
-                )
-            )
-            logger.info(TAG, "Unduhan selesai: $fileName (${result.bytes} byte)")
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Exception) {
-            val attempts = (downloadDao.findById(id)?.attempts ?: entity.attempts) + 1
-            downloadDao.updateFailure(
-                id,
-                DownloadStatus.FAILED,
-                error.message ?: "Unduhan gagal.",
-                attempts,
-                now()
-            )
-            logger.warn(TAG, "Unduhan gagal ($fileName): ${error.message}")
+            var switches = 0
+            while (true) {
+                try {
+                    val result = transfer(entity, fileName)
+                    downloadDao.updateProgress(id, result.bytes, result.totalBytes, now())
+                    downloadDao.updateStatus(id, DownloadStatus.COMPLETED, null, now())
+                    historyDao.insert(
+                        HistoryEntity(
+                            animeTitle = entity.animeTitle,
+                            episode = entity.episode,
+                            quality = entity.quality,
+                            source = entity.source,
+                            filePath = result.filePath,
+                            fileSize = result.bytes
+                        )
+                    )
+                    logger.info(TAG, "Unduhan selesai: $fileName (${result.bytes} byte)")
+                    return
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: DownloadSpaceException) {
+                    // Mirror lain tidak akan memperbesar ruang penyimpanan.
+                    recordFailure(entity, fileName, error)
+                    return
+                } catch (error: Exception) {
+                    val alternative = if (switches < MAX_MIRROR_SWITCHES) {
+                        alternativeMirror(entity, fileName, triedUrls)
+                    } else {
+                        null
+                    }
+                    if (alternative == null) {
+                        recordFailure(entity, fileName, error)
+                        return
+                    }
+                    switches++
+                    triedUrls += alternative.url.orEmpty()
+                    logger.warn(
+                        TAG,
+                        "Mirror ${entity.source} gagal (${error.message}), mencoba ${alternative.label}"
+                    )
+                    entity = switchMirror(entity, fileName, alternative)
+                }
+            }
         } finally {
             _downloading.update { (it - 1).coerceAtLeast(0) }
         }
     }
+
+    private suspend fun recordFailure(entity: DownloadEntity, fileName: String, error: Throwable) {
+        val attempts = (downloadDao.findById(entity.id)?.attempts ?: entity.attempts) + 1
+        downloadDao.updateFailure(
+            entity.id,
+            DownloadStatus.FAILED,
+            error.message ?: "Unduhan gagal.",
+            attempts,
+            now()
+        )
+        logger.warn(TAG, "Unduhan gagal ($fileName): ${error.message}")
+    }
+
+    /** Pindah ke mirror lain: berkas parsial mirror lama dibuang agar tidak bercampur. */
+    private suspend fun switchMirror(
+        entity: DownloadEntity,
+        fileName: String,
+        mirror: EpisodeMirror
+    ): DownloadEntity {
+        runCatching { storage.delete(entity.folderUri, fileName) }
+        val url = mirror.url ?: entity.url
+        val source = mirror.label.ifBlank { entity.source }
+        downloadDao.updateSource(entity.id, url, source, now())
+        downloadDao.updateProgress(entity.id, 0L, null, now())
+        return entity.copy(url = url, source = source)
+    }
+
+    /**
+     * Mirror pengganti dengan kualitas dan ekstensi sama. Tautan diambil ulang dari
+     * halaman episode karena tautan mirror situs bisa kedaluwarsa.
+     */
+    private suspend fun alternativeMirror(
+        entity: DownloadEntity,
+        fileName: String,
+        triedUrls: Set<String>
+    ): EpisodeMirror? {
+        val page = entity.episodeUrl?.takeIf { it.isNotBlank() } ?: return null
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        val mirrors = runCatching { resolveMirrors(page) }.getOrNull().orEmpty()
+
+        val candidates = mirrors.filter { mirror ->
+            val url = mirror.url ?: return@filter false
+            url !in triedUrls &&
+                extensionOf(url) == extension &&
+                (entity.quality.isNullOrBlank() || mirror.quality == entity.quality)
+        }
+        if (candidates.isEmpty()) {
+            return null
+        }
+        return candidates.firstOrNull { hostOf(it.url) != hostOf(entity.url) } ?: candidates.first()
+    }
+
+    private fun extensionOf(url: String): String =
+        url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
+
+    private fun hostOf(url: String?): String =
+        url.orEmpty().substringAfter("://").substringBefore('/').substringBefore(':')
 
     private suspend fun transfer(entity: DownloadEntity, fileName: String): TransferResult {
         repeat(MAX_RANGE_ATTEMPTS) {
@@ -239,6 +321,7 @@ class DownloadEngine(
             val startBytes = if (resumable) resumeFrom else 0L
             val contentLength = body.contentLength()
             val totalBytes = if (contentLength >= 0L) startBytes + contentLength else null
+            ensureSpace(entity.folderUri, contentLength)
 
             var output: OutputStream? = null
             try {
@@ -278,6 +361,19 @@ class DownloadEngine(
         }
     }
 
+    private fun ensureSpace(folderUri: String?, requiredBytes: Long) {
+        if (requiredBytes <= 0L) {
+            return
+        }
+        val available = storage.availableBytes(folderUri) ?: return
+        if (requiredBytes > available) {
+            throw DownloadSpaceException(
+                "Ruang penyimpanan tidak cukup: butuh ${formatFileSize(requiredBytes)}, " +
+                    "tersedia ${formatFileSize(available)}."
+            )
+        }
+    }
+
     private fun now(): Long = System.currentTimeMillis()
 
     private data class TransferResult(
@@ -291,6 +387,7 @@ class DownloadEngine(
         const val BUFFER_SIZE = 64 * 1024
         const val PROGRESS_INTERVAL_MS = 500L
         const val MAX_RANGE_ATTEMPTS = 2
+        const val MAX_MIRROR_SWITCHES = 2
         const val HTTP_PARTIAL_CONTENT = 206
         const val HTTP_RANGE_NOT_SATISFIABLE = 416
         const val SITE_REFERER = "https://kuramanime.com/"

@@ -3,6 +3,7 @@ package com.kuramanime.downloader.downloader
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import java.io.File
@@ -28,6 +29,19 @@ class DownloadStorage(private val context: Context) {
             ?.takeIf { it.startsWith("content://") }
             ?.let(Uri::parse)
         return if (tree != null) safTarget(tree, fileName) else appTarget(fileName)
+    }
+
+    /**
+     * Ruang kosong pada volume folder tujuan, atau null bila tidak bisa diketahui.
+     * SAF tidak menyediakan informasi kapasitas lewat DocumentsContract, jadi
+     * pemeriksaan ruang hanya dilakukan untuk folder aplikasi.
+     */
+    fun availableBytes(folderUri: String?): Long? {
+        if (folderUri != null && folderUri.startsWith("content://")) {
+            return null
+        }
+        val path = runCatching { downloadDirectory().absolutePath }.getOrNull() ?: return null
+        return runCatching { StatFs(path).availableBytes }.getOrNull()
     }
 
     fun openForAppend(target: Target): OutputStream =
@@ -67,13 +81,17 @@ class DownloadStorage(private val context: Context) {
             ?: throw IOException("Folder unduhan tidak dapat ditulis.")
     }
 
-    private fun appTarget(fileName: String): Target {
+    private fun downloadDirectory(): File {
         val directory = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: File(context.filesDir, "downloads")
         if (!directory.exists()) {
             directory.mkdirs()
         }
-        val file = File(directory, fileName)
+        return directory
+    }
+
+    private fun appTarget(fileName: String): Target {
+        val file = File(downloadDirectory(), fileName)
         return Target(
             fileUri = file.absolutePath,
             displayPath = file.absolutePath,

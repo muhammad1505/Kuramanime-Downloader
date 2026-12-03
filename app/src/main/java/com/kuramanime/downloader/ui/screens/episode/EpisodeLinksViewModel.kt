@@ -66,7 +66,8 @@ class EpisodeLinksViewModel(
                         episode = episodeNumber.toDouble(),
                         quality = mirror.quality,
                         source = mirror.label,
-                        url = url
+                        url = url,
+                        episodeUrl = episodeUrl
                     )
                 )
             }

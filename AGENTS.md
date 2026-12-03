@@ -138,10 +138,13 @@ Sudah aktif di `downloader/`:
 - Resume lewat HTTP `Range` bila server membalas `206`; bila server menolak (`416`), berkas sementara dihapus dan unduhan dimulai ulang sekali.
 - Pause, resume, retry manual, dan batalkan (menghapus berkas sementara) dari layar Unduhan.
 - Penyimpanan ke folder khusus aplikasi, atau ke folder pilihan pengguna lewat Storage Access Framework (`folderUri` di DataStore).
-- Progres disimpan per 500 ms ke Room; unduhan yang masih `DOWNLOADING` saat proses aplikasi mati diubah menjadi `PAUSED` ketika aplikasi dimulai lagi.
-- Notifikasi progres memakai foreground service bertipe `dataSync` yang berhenti sendiri saat antrean dan transfer selesai.
+- Progres disimpan per 500 ms ke Room; unduhan yang masih `DOWNLOADING` atau `PENDING` saat proses aplikasi mati diubah menjadi `PAUSED` ketika aplikasi dimulai lagi.
+- Notifikasi progres memakai foreground service bertipe `dataSync` yang berhenti sendiri saat antrean dan transfer selesai; pembaruan dibatasi satu kali per detik.
+- Transfer yang berhenti sebelum `Content-Length` terpenuhi dianggap gagal, bukan selesai.
+- Fallback mirror: bila satu tautan gagal, mesin mengambil ulang daftar mirror dari halaman episode (`episodeUrl` di entitas unduhan) lalu mencoba mirror lain dengan kualitas dan ekstensi berkas yang sama, maksimal dua perpindahan per unduhan. Berkas parsial mirror lama dibuang sebelum pindah.
+- Cek ruang penyimpanan memakai `Content-Length` respons dan `StatFs` volume folder aplikasi; untuk folder SAF kapasitas tidak bisa dibaca lewat `DocumentsContract`, jadi pemeriksaan dilewati dan kegagalan tulis dilaporkan sebagai error.
 
-Belum diimplementasikan: fallback otomatis ke mirror lain, pengaturan jumlah koneksi per berkas, cek ruang penyimpanan sebelum mulai, dan pembersihan otomatis berkas sementara. Izin `POST_NOTIFICATIONS` dideklarasikan di manifest dan diminta sekali saat aplikasi dibuka pada Android 13+.
+Belum diimplementasikan: pengaturan jumlah koneksi per berkas dan pembersihan otomatis berkas sementara. Izin `POST_NOTIFICATIONS` dideklarasikan di manifest dan diminta sekali saat aplikasi dibuka pada Android 13+.
 
 Aturan:
 - Jangan membuat service permanen; service hanya hidup selama ada transfer.
@@ -200,7 +203,7 @@ Jangan mengganti versi Kotlin/AGP/Gradle/SDK/library utama tanpa alasan jelas da
 
 1. **Tahap 1 — Fondasi: selesai.** Identitas, Gradle, tema, navigasi, Room v1, DataStore, log, 11 layar dasar.
 2. **Tahap 2 — Mesin anime: selesai di kode.** Scraper beranda, pencarian, parser daftar episode, metadata detail, ekstraksi mirror, resolver sumber. Menunggu validasi CI.
-3. **Tahap 3 — Download manager: berjalan.** Antrean, progres, pause/resume/cancel, retry manual, resume Range, folder SAF, notifikasi foreground. Menunggu validasi CI dan uji perangkat.
+3. **Tahap 3 — Download manager: selesai di kode.** Antrean, progres, pause/resume/cancel, retry manual, resume Range, folder SAF, notifikasi foreground, cek ruang penyimpanan, dan fallback mirror. Menunggu uji perangkat.
 4. **Tahap 4 — Video player Media3.**
 5. **Tahap 5 — Langganan, notifikasi, statistik, diagnostik, backup/restore.**
 6. **Tahap 6 — Optimasi ukuran, RAM, baterai, stabilitas jaringan.**

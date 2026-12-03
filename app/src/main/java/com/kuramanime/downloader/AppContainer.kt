@@ -29,7 +29,8 @@ class AppContainer(context: Context) {
         downloadDao = database.downloadDao(),
         historyDao = database.historyDao(),
         settingsRepository = settingsRepository,
-        logger = logger
+        logger = logger,
+        resolveMirrors = { episodeUrl -> animeRepository.episodeMirrors(episodeUrl) }
     )
     val downloadRepository = DownloadRepository(database.downloadDao(), downloadEngine)
     val subscriptionRepository = SubscriptionRepository(database.subscriptionDao())

@@ -20,6 +20,7 @@ data class DownloadEntity(
     val source: String? = null,
     val url: String,
     val fileName: String? = null,
+    val episodeUrl: String? = null,
     val folderUri: String? = null,
     val status: DownloadStatus = DownloadStatus.PENDING,
     val bytesDownloaded: Long = 0,

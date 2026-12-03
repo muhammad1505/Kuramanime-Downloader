@@ -61,6 +61,9 @@ interface DownloadDao {
     @Query("UPDATE downloads SET status = :to, updatedAt = :updatedAt WHERE status = :from")
     suspend fun replaceStatus(from: DownloadStatus, to: DownloadStatus, updatedAt: Long)
 
+    @Query("UPDATE downloads SET url = :url, source = :source, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateSource(id: Long, url: String, source: String?, updatedAt: Long)
+
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun deleteById(id: Long)
 

@@ -5,6 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.kuramanime.downloader.data.local.dao.AnimeDao
 import com.kuramanime.downloader.data.local.dao.DownloadDao
 import com.kuramanime.downloader.data.local.dao.EpisodeDao
@@ -27,7 +29,7 @@ import com.kuramanime.downloader.data.local.entity.WatchProgressEntity
         HistoryEntity::class,
         WatchProgressEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -47,11 +49,24 @@ abstract class KuramaDatabase : RoomDatabase() {
     companion object {
         private const val DATABASE_NAME = "kuramanime.db"
 
+        /**
+         * Versi 2 menambah kolom `episodeUrl` pada tabel `downloads`. Kolom ini
+         * dipakai mesin unduhan untuk mengambil ulang tautan mirror saat mirror
+         * yang sedang dipakai gagal.
+         */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE downloads ADD COLUMN episodeUrl TEXT")
+            }
+        }
+
         fun create(context: Context): KuramaDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 KuramaDatabase::class.java,
                 DATABASE_NAME
-            ).build()
+            )
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }
