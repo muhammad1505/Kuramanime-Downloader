@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -66,6 +67,7 @@ fun AnimeDetailScreen(
         factory = AppViewModelProvider.animeDetail(container, animeUrl)
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val subscription by viewModel.subscription.collectAsStateWithLifecycle()
     val error = state.error
     val detail = state.detail
 
@@ -77,13 +79,20 @@ fun AnimeDetailScreen(
             title = stringResource(R.string.anime_detail_empty),
             body = stringResource(R.string.anime_detail_empty_body)
         )
-        else -> DetailContent(detail = detail, onOpenEpisode = onOpenEpisode)
+        else -> DetailContent(
+            detail = detail,
+            subscribed = subscription != null,
+            onToggleSubscription = viewModel::toggleSubscription,
+            onOpenEpisode = onOpenEpisode
+        )
     }
 }
 
 @Composable
 private fun DetailContent(
     detail: AnimeDetail,
+    subscribed: Boolean,
+    onToggleSubscription: () -> Unit,
     onOpenEpisode: (AnimeEpisode, String) -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -95,6 +104,32 @@ private fun DetailContent(
     ) {
         item { PosterHero(detail = detail) }
         item { DetailHeader(detail = detail) }
+        item {
+            OutlinedButton(
+                onClick = onToggleSubscription,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (subscribed) R.drawable.ic_delete else R.drawable.ic_subscriptions
+                    ),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(
+                        if (subscribed) {
+                            R.string.anime_detail_unsubscribe
+                        } else {
+                            R.string.anime_detail_subscribe
+                        }
+                    )
+                )
+            }
+        }
         item {
             TabRow(
                 selectedTabIndex = tab,

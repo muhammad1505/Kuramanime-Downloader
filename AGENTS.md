@@ -205,7 +205,7 @@ Jangan mengganti versi Kotlin/AGP/Gradle/SDK/library utama tanpa alasan jelas da
 2. **Tahap 2 — Mesin anime: selesai di kode.** Scraper beranda, pencarian, parser daftar episode, metadata detail, ekstraksi mirror, resolver sumber. Menunggu validasi CI.
 3. **Tahap 3 — Download manager: selesai di kode.** Antrean, progres, pause/resume/cancel, retry manual, resume Range, folder SAF, notifikasi foreground, cek ruang penyimpanan, dan fallback mirror. Menunggu uji perangkat.
 4. **Tahap 4 — Video player Media3: selesai di kode.** Streaming mirror lewat ExoPlayer, kontrol dasar, kecepatan putar, dan penanganan gagal. Resume posisi, subtitle, gesture, dan PiP belum ada. Menunggu uji perangkat.
-5. **Tahap 5 — Langganan, notifikasi, statistik, diagnostik, backup/restore.**
+5. **Tahap 5 — Langganan, notifikasi, statistik, diagnostik, backup/restore.** Sebagian: langganan bisa ditambah dari detail anime, dinonaktifkan, dan dihapus. Pengecekan episode baru, notifikasi, dan auto-download belum ada.
 6. **Tahap 6 — Optimasi ukuran, RAM, baterai, stabilitas jaringan.**
 7. **Tahap 7 — Release.**
 

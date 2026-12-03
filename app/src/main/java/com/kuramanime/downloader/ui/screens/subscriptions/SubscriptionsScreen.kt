@@ -6,18 +6,23 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,12 +56,20 @@ fun SubscriptionsScreen(container: AppContainer) {
             body = stringResource(R.string.subscriptions_empty_body),
             note = stringResource(R.string.subscriptions_stage_note)
         )
-        else -> SubscriptionList(subscriptions = state.subscriptions)
+        else -> SubscriptionList(
+            subscriptions = state.subscriptions,
+            onToggle = { subscription, enabled -> viewModel.setEnabled(subscription.id, enabled) },
+            onDelete = { subscription -> viewModel.delete(subscription.id) }
+        )
     }
 }
 
 @Composable
-private fun SubscriptionList(subscriptions: List<SubscriptionEntity>) {
+private fun SubscriptionList(
+    subscriptions: List<SubscriptionEntity>,
+    onToggle: (SubscriptionEntity, Boolean) -> Unit,
+    onDelete: (SubscriptionEntity) -> Unit
+) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(16.dp),
@@ -64,13 +77,21 @@ private fun SubscriptionList(subscriptions: List<SubscriptionEntity>) {
     ) {
         item { StageNote(text = stringResource(R.string.subscriptions_stage_note)) }
         items(subscriptions, key = { it.id }) { subscription ->
-            SubscriptionCard(subscription = subscription)
+            SubscriptionCard(
+                subscription = subscription,
+                onToggle = { enabled -> onToggle(subscription, enabled) },
+                onDelete = { onDelete(subscription) }
+            )
         }
     }
 }
 
 @Composable
-private fun SubscriptionCard(subscription: SubscriptionEntity) {
+private fun SubscriptionCard(
+    subscription: SubscriptionEntity,
+    onToggle: (Boolean) -> Unit,
+    onDelete: () -> Unit
+) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -101,6 +122,23 @@ private fun SubscriptionCard(subscription: SubscriptionEntity) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.subscriptions_toggle),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Switch(checked = subscription.enabled, onCheckedChange = onToggle)
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = stringResource(R.string.subscriptions_delete),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

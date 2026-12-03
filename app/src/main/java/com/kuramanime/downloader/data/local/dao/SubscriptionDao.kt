@@ -15,6 +15,12 @@ interface SubscriptionDao {
     @Query("SELECT COUNT(*) FROM subscriptions")
     fun observeCount(): Flow<Int>
 
+    @Query("SELECT * FROM subscriptions WHERE animeUrl = :animeUrl LIMIT 1")
+    fun observeByUrl(animeUrl: String): Flow<SubscriptionEntity?>
+
+    @Query("UPDATE subscriptions SET enabled = :enabled, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setEnabled(id: Long, enabled: Boolean, updatedAt: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(subscription: SubscriptionEntity): Long
 

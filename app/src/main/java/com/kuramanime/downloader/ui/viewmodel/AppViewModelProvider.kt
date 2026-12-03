@@ -29,7 +29,13 @@ object AppViewModelProvider {
 
     fun animeDetail(container: AppContainer, animeUrl: String): ViewModelProvider.Factory =
         viewModelFactory {
-            initializer { AnimeDetailViewModel(container.animeRepository, animeUrl) }
+            initializer {
+                AnimeDetailViewModel(
+                    repository = container.animeRepository,
+                    subscriptions = container.subscriptionRepository,
+                    animeUrl = animeUrl
+                )
+            }
         }
 
     fun episodeLinks(

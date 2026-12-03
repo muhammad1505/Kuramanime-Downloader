@@ -135,8 +135,12 @@
     <string name="download_progress_unknown_total">%1$s terunduh</string>
 
     <string name="subscriptions_empty_title">Belum ada langganan</string>
-    <string name="subscriptions_empty_body">Daftar langganan masih kosong. Fitur langganan dan notifikasi akan diaktifkan pada Tahap 5.</string>
-    <string name="subscriptions_stage_note">Tabel langganan sudah tersedia, tetapi pengecekan episode baru belum diimplementasikan.</string>
+    <string name="subscriptions_empty_body">Belum ada anime yang dipantau. Buka detail anime lalu ketuk Langganan untuk menambahkannya ke sini.</string>
+    <string name="subscriptions_stage_note">Daftar langganan bisa ditambah, dinonaktifkan, dan dihapus. Pengecekan episode baru otomatis belum berjalan.</string>
+    <string name="anime_detail_subscribe">Langganan</string>
+    <string name="anime_detail_unsubscribe">Berhenti langganan</string>
+    <string name="subscriptions_delete">Hapus langganan</string>
+    <string name="subscriptions_toggle">Aktifkan langganan</string>
     <string name="subscriptions_error">Gagal memuat daftar langganan.</string>
     <string name="subscription_last_episode">Episode terakhir: %1$s</string>
     <string name="subscription_mode_auto">Otomatis</string>
