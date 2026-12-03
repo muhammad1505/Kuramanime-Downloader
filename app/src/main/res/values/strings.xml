@@ -187,7 +187,13 @@
     <string name="stats_failed">Antrean gagal</string>
     <string name="stats_history">Riwayat unduhan</string>
     <string name="stats_completed">Unduhan selesai</string>
-    <string name="stats_note">Statistik ukuran file, sumber mirror, dan kualitas menyusul pada tahap optimasi.</string>
+    <string name="stats_note">Ukuran dan sebaran dihitung dari riwayat unduhan yang sudah selesai. Menghapus riwayat ikut mengurangi angka ini.</string>
+    <string name="stats_total_size">Total ukuran</string>
+    <string name="stats_quality_title">Sebaran kualitas</string>
+    <string name="stats_source_title">Sebaran sumber</string>
+    <string name="stats_breakdown_value">%1$d unduhan</string>
+    <string name="stats_breakdown_empty">Belum ada data.</string>
+    <string name="stats_unknown">Tidak diketahui</string>
     <string name="stats_error">Gagal memuat statistik.</string>
 
     <string name="logs_empty_title">Log masih kosong</string>
