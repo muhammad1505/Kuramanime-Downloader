@@ -87,7 +87,8 @@
     <string name="anime_detail_note">Ketuk episode untuk melihat tautan unduhan dari situs sumber.</string>
     <string name="anime_detail_tab_episodes">Episode</string>
     <string name="anime_detail_tab_info">Info Anime</string>
-    <string name="anime_detail_score">Skor %1$s</string>
+    <string name="anime_detail_score">%1$s</string>
+    <string name="download_percent">%1$d%%</string>
     <string name="anime_detail_episode_hint">Lihat tautan unduhan</string>
 
     <string name="title_episode_links">Tautan Unduhan</string>

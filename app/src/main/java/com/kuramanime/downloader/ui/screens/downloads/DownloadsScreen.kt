@@ -352,9 +352,14 @@ private fun ActionButton(
 private fun subtitleOf(download: DownloadEntity): String {
     val parts = mutableListOf(
         formatEpisode(download.episode),
-        download.quality ?: stringResource(R.string.episode_quality_unknown),
-        stringResource(download.status.labelRes())
+        download.quality ?: stringResource(R.string.episode_quality_unknown)
     )
+    val total = download.totalBytes
+    if (download.status == DownloadStatus.DOWNLOADING && total != null && total > 0L) {
+        val percent = (download.bytesDownloaded * 100L / total).coerceIn(0L, 100L)
+        parts += stringResource(R.string.download_percent, percent)
+    }
+    parts += stringResource(download.status.labelRes())
     if (download.status == DownloadStatus.COMPLETED && download.totalBytes != null) {
         parts += formatFileSize(download.totalBytes)
     }
