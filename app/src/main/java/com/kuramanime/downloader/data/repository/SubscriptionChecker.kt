@@ -38,9 +38,17 @@ class SubscriptionChecker(
 ) {
     private val mutex = Mutex()
 
-    /** `null` berarti dilewati karena batas interval belum terlewati. */
-    suspend fun check(force: Boolean = false): SubscriptionCheckResult? =
-        mutex.withLock<SubscriptionCheckResult?> {
+    /**
+     * `null` berarti dilewati karena batas interval belum terlewati.
+     *
+     * [notificationsOnly] dipakai pengecekan latar belakang: hanya langganan
+     * bermode Notifikasi yang diproses, karena memulai unduhan dari latar
+     * belakang dibatasi Android. Langganan Otomatis menunggu aplikasi dibuka.
+     */
+    suspend fun check(
+        force: Boolean = false,
+        notificationsOnly: Boolean = false
+    ): SubscriptionCheckResult? = mutex.withLock<SubscriptionCheckResult?> {
         val settings = settingsRepository.settings.first()
         val now = System.currentTimeMillis()
         if (!force && now - settings.lastSubscriptionCheck < MIN_INTERVAL_MS) {
@@ -48,7 +56,9 @@ class SubscriptionChecker(
         }
         settingsRepository.setLastSubscriptionCheck(now)
 
-        val active = subscriptions.activeForCheck()
+        val active = subscriptions.activeForCheck().filter { subscription ->
+            !notificationsOnly || subscription.mode == SubscriptionMode.NOTIFY
+        }
         if (active.isEmpty()) {
             return@withLock SubscriptionCheckResult()
         }

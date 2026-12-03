@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
+import com.kuramanime.downloader.work.SubscriptionCheckWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +28,10 @@ class KuramaApplication : Application(), ImageLoaderFactory {
         // dibatasi intervalnya oleh SubscriptionChecker.
         appScope.launch {
             runCatching { container.subscriptionChecker.check() }
+        }
+        // Pemeriksaan latar belakang untuk mode Notifikasi.
+        appScope.launch {
+            runCatching { SubscriptionCheckWorker.schedule(this@KuramaApplication) }
         }
     }
 
