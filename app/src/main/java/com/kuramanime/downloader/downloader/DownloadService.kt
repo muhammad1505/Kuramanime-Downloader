@@ -21,6 +21,8 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var notifications: DownloadNotifications
     private var observing = false
+    private var lastNotifiedAt = 0L
+    private var lastActiveCount = -1
 
     override fun onCreate() {
         super.onCreate()
@@ -46,13 +48,22 @@ class DownloadService : Service() {
                         val active = DownloadNotifications.activeDownloads(downloads)
                         if (active.isEmpty() && running == 0) {
                             stopSelf()
-                        } else {
-                            runCatching {
-                                NotificationManagerCompat.from(this@DownloadService).notify(
-                                    DownloadNotifications.NOTIFICATION_ID,
-                                    notifications.build(active, running)
-                                )
-                            }
+                            return@collect
+                        }
+                        // Progres tersimpan tiap 500 ms; notifikasi cukup diperbarui
+                        // sekali per detik kecuali jumlah unduhan berubah.
+                        val now = System.currentTimeMillis()
+                        val countChanged = active.size != lastActiveCount
+                        if (!countChanged && now - lastNotifiedAt < NOTIFY_INTERVAL_MS) {
+                            return@collect
+                        }
+                        lastNotifiedAt = now
+                        lastActiveCount = active.size
+                        runCatching {
+                            NotificationManagerCompat.from(this@DownloadService).notify(
+                                DownloadNotifications.NOTIFICATION_ID,
+                                notifications.build(active, running)
+                            )
                         }
                     }
             }
@@ -69,6 +80,8 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val NOTIFY_INTERVAL_MS = 1_000L
+
         fun start(context: Context) {
             runCatching {
                 ContextCompat.startForegroundService(

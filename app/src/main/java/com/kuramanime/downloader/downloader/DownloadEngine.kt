@@ -11,6 +11,7 @@ import com.kuramanime.downloader.data.preferences.SettingsRepository
 import com.kuramanime.downloader.data.preferences.SettingsSanitizer
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
 import com.kuramanime.downloader.data.remote.SiteException
+import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -60,7 +61,11 @@ class DownloadEngine(
     init {
         scope.launch {
             runCatching {
+                // Tidak ada job yang hidup setelah proses dimulai ulang, jadi entri
+                // yang masih berstatus berjalan harus dipindah ke PAUSED agar bisa
+                // dilanjutkan pengguna, bukan menggantung sebagai antrean kosong.
                 downloadDao.replaceStatus(DownloadStatus.DOWNLOADING, DownloadStatus.PAUSED, now())
+                downloadDao.replaceStatus(DownloadStatus.PENDING, DownloadStatus.PAUSED, now())
             }
         }
         scope.launch {
@@ -93,12 +98,19 @@ class DownloadEngine(
     fun pause(id: Long) {
         scope.launch {
             downloadDao.updateStatus(id, DownloadStatus.PAUSED, null, now())
-            jobs.remove(id)?.cancel()
+            jobs[id]?.cancel()
         }
     }
 
     fun resume(id: Long) {
         scope.launch {
+            // Tunggu job lama benar-benar berhenti: bila tidak, job baru bisa
+            // menulis ke berkas yang sama sementara job lama belum melepas handle.
+            val previous = jobs[id]
+            if (previous != null) {
+                previous.cancel()
+                previous.join()
+            }
             downloadDao.updateStatus(id, DownloadStatus.PENDING, null, now())
             start(id)
         }
@@ -109,19 +121,30 @@ class DownloadEngine(
     /** Batalkan unduhan dan hapus berkas sementaranya. */
     fun cancel(id: Long) {
         scope.launch {
-            jobs.remove(id)?.cancel()
+            stopJob(id)
             val entity = downloadDao.findById(id) ?: return@launch
             storage.delete(entity.folderUri, entity.fileName.orEmpty())
             downloadDao.deleteById(id)
         }
     }
 
-    /** Hapus catatan unduhan tanpa menyentuh berkas yang sudah selesai. */
+    /** Hapus catatan unduhan. Berkas sementara ikut dihapus, berkas selesai dibiarkan. */
     fun remove(id: Long) {
         scope.launch {
-            jobs.remove(id)?.cancel()
+            stopJob(id)
+            val entity = downloadDao.findById(id)
+            if (entity != null && entity.status != DownloadStatus.COMPLETED) {
+                storage.delete(entity.folderUri, entity.fileName.orEmpty())
+            }
             downloadDao.deleteById(id)
         }
+    }
+
+    /** Hentikan job lalu tunggu sampai selesai agar berkas tidak dihapus saat masih ditulis. */
+    private suspend fun stopJob(id: Long) {
+        val job = jobs[id] ?: return
+        job.cancel()
+        job.join()
     }
 
     private suspend fun download(id: Long) {
@@ -241,6 +264,9 @@ class DownloadEngine(
                     }
                 }
                 output?.flush()
+                if (totalBytes != null && downloaded != totalBytes) {
+                    throw IOException("Unduhan terputus sebelum selesai.")
+                }
                 return TransferResult(
                     bytes = downloaded,
                     totalBytes = totalBytes,

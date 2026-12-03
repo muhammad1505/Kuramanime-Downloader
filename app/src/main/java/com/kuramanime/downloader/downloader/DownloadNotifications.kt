@@ -32,8 +32,11 @@ class DownloadNotifications(private val context: Context) {
     }
 
     fun build(active: List<DownloadEntity>, running: Int): Notification {
-        val knownTotal = active.sumOf { it.totalBytes ?: 0L }
-        val downloaded = active.sumOf { it.bytesDownloaded }
+        // Hanya unduhan yang ukuran totalnya diketahui yang dihitung, agar
+        // persentase tidak pernah mencakup byte dari unduhan tanpa total.
+        val measurable = active.filter { it.totalBytes != null && it.totalBytes > 0L }
+        val knownTotal = measurable.sumOf { it.totalBytes ?: 0L }
+        val downloaded = measurable.sumOf { it.bytesDownloaded }
         val progress = if (knownTotal > 0L) {
             ((downloaded * 100L) / knownTotal).toInt().coerceIn(0, 100)
         } else {

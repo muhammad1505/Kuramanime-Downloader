@@ -306,7 +306,7 @@ private fun DownloadCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else if (download.bytesDownloaded > 0L) {
+                } else if (download.status == DownloadStatus.DOWNLOADING) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Text(
                         text = stringResource(
