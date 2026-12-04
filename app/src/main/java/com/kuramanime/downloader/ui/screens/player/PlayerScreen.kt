@@ -1049,7 +1049,10 @@ private fun PlayerContent(
                             } else {
                                 exoPlayer.trackSelectionParameters.buildUpon()
                                     .setOverrideForType(
-                                        TrackSelectionOverride(option.group, option.index)
+                                        TrackSelectionOverride(
+                                            option.group.mediaTrackGroup,
+                                            option.index
+                                        )
                                     )
                                     .build()
                             }
