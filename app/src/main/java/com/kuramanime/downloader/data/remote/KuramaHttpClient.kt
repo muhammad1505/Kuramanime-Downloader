@@ -1,5 +1,6 @@
 package com.kuramanime.downloader.data.remote
 
+import com.kuramanime.downloader.data.log.FileLogger
 import java.io.IOException
 import java.net.CookieManager
 import java.net.CookiePolicy
@@ -33,7 +34,8 @@ data class SitePage(val html: String, val finalUrl: String)
  * disimpan untuk permintaan berikutnya.
  */
 class KuramaHttpClient(
-    val client: OkHttpClient = defaultClient()
+    val client: OkHttpClient = defaultClient(),
+    private val logger: FileLogger? = null
 ) {
     @Volatile
     private var siteBase: String = DEFAULT_BASE
@@ -115,16 +117,21 @@ class KuramaHttpClient(
             builder.post(body)
         }
 
+        val method = if (body == null) "GET" else "POST"
         client.newCall(builder.build()).execute().use { response ->
+            val finalUrl = response.request.url.toString()
             if (!response.isSuccessful) {
+                logger?.warn(TAG, "$method $url -> ${response.code}")
                 throw SiteException("Situs mengembalikan kode ${response.code}.")
             }
 
             val html = response.body?.string().orEmpty()
             if (html.isBlank()) {
+                logger?.warn(TAG, "$method $finalUrl -> halaman kosong")
                 throw SiteException("Halaman situs kosong. Struktur situs mungkin berubah.")
             }
-            return SitePage(html = html, finalUrl = response.request.url.toString())
+            logger?.info(TAG, "$method $finalUrl -> ${response.code} (${html.length} karakter)")
+            return SitePage(html = html, finalUrl = finalUrl)
         }
     }
 
@@ -167,6 +174,7 @@ class KuramaHttpClient(
     }
 
     private companion object {
+        const val TAG = "HTTP"
         const val DEFAULT_BASE = "https://kuramanime.com"
         const val HOST_KEYWORD = "kuramanime"
         const val CONNECTION_MESSAGE = "Tidak dapat terhubung ke situs sumber."

@@ -99,10 +99,12 @@ class AnimeRepository(
             fetched.html.contains(ERROR_MARKER) ||
             fetched.html.contains(READY_MARKER)
 
+        var dynamicError: String? = null
         val dynamicMirrors = if (needsDynamic) {
             runCatching { linkLoader.load(episodeUrl, fetched.html) }
                 .getOrElse { error ->
-                    logger.warn(TAG, "Gagal memuat tautan dinamis: ${error.message}")
+                    dynamicError = error.message ?: error.javaClass.simpleName
+                    logger.warn(TAG, "Gagal memuat tautan dinamis: $dynamicError")
                     emptyList()
                 }
         } else {
@@ -113,7 +115,9 @@ class AnimeRepository(
             .distinctBy { mirror -> mirror.quality to mirror.url }
         logger.info(
             TAG,
-            "Tautan episode $episodeUrl: ${mirrors.count { it.url != null }} tautan"
+            "Tautan episode $episodeUrl: statis ${staticMirrors.size}, " +
+                "dinamis ${dynamicMirrors.size}, dengan URL ${mirrors.count { it.url != null }}" +
+                (dynamicError?.let { ", gagal: $it" } ?: "")
         )
         return mirrors
     }

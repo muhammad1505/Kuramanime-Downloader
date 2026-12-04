@@ -31,6 +31,13 @@ interface DownloadDao {
     @Query("SELECT COUNT(*) FROM downloads WHERE fileName = :fileName")
     suspend fun countByFileName(fileName: String): Int
 
+    /** Mencegah permintaan ganda untuk tautan yang sama. */
+    @Query(
+        "SELECT * FROM downloads WHERE url = :url AND status IN (:statuses) " +
+            "ORDER BY createdAt DESC LIMIT 1"
+    )
+    suspend fun findActiveByUrl(url: String, statuses: List<DownloadStatus>): DownloadEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(download: DownloadEntity): Long
 

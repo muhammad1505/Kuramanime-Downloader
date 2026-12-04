@@ -71,13 +71,6 @@ fun MoreScreen(container: AppContainer, onNavigate: (KuramaDestination) -> Unit)
             subtitle = stringResource(R.string.more_logs_desc),
             onClick = { onNavigate(KuramaDestination.Logs) }
         )
-        MoreRow(
-            iconRes = R.drawable.ic_settings,
-            title = stringResource(R.string.title_settings),
-            subtitle = stringResource(R.string.more_settings_desc),
-            onClick = { onNavigate(KuramaDestination.Settings) }
-        )
-
         SectionTitle(stringResource(R.string.more_data_title))
         MoreRow(
             iconRes = R.drawable.ic_backup,

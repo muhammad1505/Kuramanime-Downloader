@@ -65,6 +65,19 @@ fun KuramaApp(container: AppContainer) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = KuramaDestination.fromRoute(backStackEntry?.destination?.route)
     val isHome = currentDestination?.route == KuramaDestination.Home.route
+    // Layar turunan tetap menandai tab asalnya supaya bottom bar tidak kosong.
+    val selectedTab = when (currentDestination) {
+        KuramaDestination.More,
+        KuramaDestination.FailedQueue,
+        KuramaDestination.Stats,
+        KuramaDestination.Logs,
+        KuramaDestination.About -> KuramaDestination.Settings
+        KuramaDestination.Search,
+        KuramaDestination.AnimeDetail,
+        KuramaDestination.EpisodeLinks,
+        KuramaDestination.Player -> KuramaDestination.Home
+        else -> currentDestination
+    }
 
     fun navigate(destination: KuramaDestination) {
         if (destination.isTopLevel) {
@@ -149,7 +162,7 @@ fun KuramaApp(container: AppContainer) {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 KuramaDestination.topLevel.forEach { destination ->
                     NavigationBarItem(
-                        selected = currentDestination?.route == destination.route,
+                        selected = selectedTab?.route == destination.route,
                         onClick = { navigate(destination) },
                         icon = {
                             Icon(
@@ -258,7 +271,8 @@ fun KuramaApp(container: AppContainer) {
                     title = entry.arguments?.getString("title").orEmpty(),
                     quality = entry.arguments?.getString("quality").orEmpty(),
                     resumeKey = entry.arguments?.getString("page").orEmpty(),
-                    positions = container.playbackPositions
+                    positions = container.playbackPositions,
+                    resolver = container.mediaResolver
                 )
             }
             composable(KuramaDestination.Downloads.route) { DownloadsScreen(container = container) }

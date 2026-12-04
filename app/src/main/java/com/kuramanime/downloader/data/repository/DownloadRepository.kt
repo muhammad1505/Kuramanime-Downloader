@@ -32,6 +32,16 @@ class DownloadRepository(
         downloadDao.observeByStatus(DownloadStatus.FAILED)
 
     suspend fun enqueue(request: DownloadRequest): Long {
+        val existing = downloadDao.findActiveByUrl(request.url, ACTIVE_STATUSES)
+        if (existing != null) {
+            if (existing.status == DownloadStatus.PAUSED) {
+                engine.resume(existing.id)
+            } else {
+                engine.start(existing.id)
+            }
+            return existing.id
+        }
+
         val id = downloadDao.upsert(
             DownloadEntity(
                 animeTitle = request.animeTitle,
@@ -81,7 +91,9 @@ class DownloadRepository(
             .take(MAX_NAME_LENGTH)
             .trim()
             .ifBlank { "unduhan" }
-        val extension = extensionOf(request.url)
+        // Link mirror seperti kDrive/kTurbo tidak memuat ekstensi, jadi kualitas
+        // (mis. "MKV 720p") dipakai lebih dulu agar berkas tidak salah nama.
+        val extension = extensionFromQuality(request.quality) ?: extensionOf(request.url)
 
         var candidate = "$base.$extension"
         var index = 2
@@ -97,6 +109,9 @@ class DownloadRepository(
         .replace(WHITESPACE, " ")
         .trim()
 
+    private fun extensionFromQuality(quality: String): String? =
+        QUALITY_FORMAT.find(quality)?.groupValues?.get(1)?.lowercase()
+
     private fun extensionOf(url: String): String {
         val segment = url.substringBefore('?').substringAfterLast('/')
         val extension = segment.substringAfterLast('.', "").lowercase()
@@ -106,7 +121,13 @@ class DownloadRepository(
     private companion object {
         const val MAX_NAME_LENGTH = 100
         const val MAX_NAME_TRIES = 50
+        val ACTIVE_STATUSES = listOf(
+            DownloadStatus.PENDING,
+            DownloadStatus.DOWNLOADING,
+            DownloadStatus.PAUSED
+        )
         val SUPPORTED_EXTENSIONS = setOf("mkv", "mp4", "webm", "m4v")
+        val QUALITY_FORMAT = Regex("\\b(mkv|mp4|webm|m4v)\\b", RegexOption.IGNORE_CASE)
         val ILLEGAL_CHARACTERS = Regex("""[\\/:*?"<>|]""")
         val WHITESPACE = Regex("""\s+""")
     }

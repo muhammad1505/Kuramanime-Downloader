@@ -9,6 +9,7 @@ import com.kuramanime.downloader.data.preferences.PlaybackPositionStore
 import com.kuramanime.downloader.data.preferences.SettingsRepository
 import com.kuramanime.downloader.data.remote.EpisodeLinkLoader
 import com.kuramanime.downloader.data.remote.KuramaHttpClient
+import com.kuramanime.downloader.data.remote.MediaResolver
 import com.kuramanime.downloader.data.repository.AnimeRepository
 import com.kuramanime.downloader.data.repository.DashboardRepository
 import com.kuramanime.downloader.data.repository.DownloadRepository
@@ -25,8 +26,9 @@ class AppContainer(context: Context) {
     val database = KuramaDatabase.create(appContext)
     val settingsRepository = SettingsRepository(appContext)
     val playbackPositions = PlaybackPositionStore(appContext)
-    val httpClient = KuramaHttpClient()
+    val httpClient = KuramaHttpClient(logger = logger)
     val episodeLinkLoader = EpisodeLinkLoader(httpClient)
+    val mediaResolver = MediaResolver(httpClient.client, logger)
     val animeRepository = AnimeRepository(httpClient, episodeLinkLoader, logger)
     val downloadEngine = DownloadEngine(
         context = appContext,
@@ -35,6 +37,7 @@ class AppContainer(context: Context) {
         historyDao = database.historyDao(),
         settingsRepository = settingsRepository,
         logger = logger,
+        resolver = mediaResolver,
         resolveMirrors = { episodeUrl -> animeRepository.episodeMirrors(episodeUrl) }
     )
     val downloadRepository = DownloadRepository(database.downloadDao(), downloadEngine)

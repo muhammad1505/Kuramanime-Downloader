@@ -110,6 +110,7 @@
     <string name="player_note">Sebagian mirror hanya mendukung unduhan. Jika pemutaran gagal, pilih mirror lain dari daftar tautan episode.</string>
     <string name="player_empty_title">Tautan belum dipilih</string>
     <string name="player_empty_body">Buka tautan unduhan episode, lalu ketuk ikon putar pada salah satu mirror.</string>
+    <string name="player_resolve_failed">Tautan mirror tidak bisa diubah menjadi berkas video. Coba lagi atau pilih mirror lain.</string>
 
     <string name="downloads_empty_title">Belum ada unduhan</string>
     <string name="downloads_empty_body">Antrean masih kosong. Buka detail anime, pilih episode, lalu ketuk ikon unduh pada salah satu mirror.</string>

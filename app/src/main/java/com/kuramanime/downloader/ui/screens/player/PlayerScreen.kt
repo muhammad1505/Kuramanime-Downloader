@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,9 +45,12 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.kuramanime.downloader.R
 import com.kuramanime.downloader.data.preferences.PlaybackPositionStore
+import com.kuramanime.downloader.data.remote.MediaResolver
+import com.kuramanime.downloader.data.remote.ResolvedMedia
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
+import com.kuramanime.downloader.ui.components.LoadingScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -55,12 +59,19 @@ private const val SAVE_INTERVAL_MS = 5_000L
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
+private sealed interface ResolveState {
+    data object Loading : ResolveState
+    data class Ready(val media: ResolvedMedia) : ResolveState
+    data class Failed(val message: String) : ResolveState
+}
+
 /**
  * Pemutar streaming Media3.
  *
- * Sumber video adalah tautan mirror yang sama dengan unduhan, jadi sebagian
- * host mungkin menolak diputar langsung; kegagalan ditampilkan ke pengguna
- * tanpa stack trace dan bisa dicoba ulang atau diganti mirror lain.
+ * Tautan mirror diubah dulu menjadi berkas media langsung oleh [MediaResolver]
+ * (mis. halaman kDrive/kTurbo tidak bisa diputar apa adanya). Kegagalan
+ * ditampilkan ke pengguna tanpa stack trace dan bisa dicoba ulang atau diganti
+ * mirror lain.
  *
  * Posisi tontonan disimpan berkala per [resumeKey] dan dipulihkan saat episode
  * dibuka lagi; episode yang hampir selesai akan mulai dari awal.
@@ -71,7 +82,8 @@ fun PlayerScreen(
     title: String,
     quality: String,
     resumeKey: String,
-    positions: PlaybackPositionStore
+    positions: PlaybackPositionStore,
+    resolver: MediaResolver
 ) {
     if (url.isBlank()) {
         EmptyStateScreen(
@@ -82,6 +94,41 @@ fun PlayerScreen(
         return
     }
 
+    val fallbackError = stringResource(R.string.player_resolve_failed)
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    val state by produceState<ResolveState>(ResolveState.Loading, url, attempt) {
+        value = ResolveState.Loading
+        value = try {
+            ResolveState.Ready(resolver.resolve(url))
+        } catch (error: Exception) {
+            ResolveState.Failed(error.message ?: fallbackError)
+        }
+    }
+
+    when (val current = state) {
+        ResolveState.Loading -> LoadingScreen()
+        is ResolveState.Failed -> ErrorScreen(
+            message = current.message,
+            onRetry = { attempt += 1 }
+        )
+        is ResolveState.Ready -> PlayerContent(
+            media = current.media,
+            title = title,
+            quality = quality,
+            resumeKey = resumeKey,
+            positions = positions
+        )
+    }
+}
+
+@Composable
+private fun PlayerContent(
+    media: ResolvedMedia,
+    title: String,
+    quality: String,
+    resumeKey: String,
+    positions: PlaybackPositionStore
+) {
     val context = LocalContext.current
     val hostView = LocalView.current
     val failedMessage = stringResource(R.string.player_failed)
@@ -89,16 +136,17 @@ fun PlayerScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var speed by remember { mutableFloatStateOf(1f) }
 
-    val positionKey = resumeKey.ifBlank { url }
+    val positionKey = resumeKey.ifBlank { media.url }
 
-    val player = remember(url, attempt) {
+    val player = remember(media, attempt) {
+        val headers = mapOf("Referer" to REFERER) + media.headers
         val dataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(SITE_USER_AGENT)
-            .setDefaultRequestProperties(mapOf("Referer" to REFERER))
+            .setDefaultRequestProperties(headers)
         ExoPlayer.Builder(context, DefaultMediaSourceFactory(dataSourceFactory))
             .build()
             .apply {
-                setMediaItem(MediaItem.fromUri(url))
+                setMediaItem(MediaItem.fromUri(media.url))
                 playWhenReady = true
                 prepare()
             }

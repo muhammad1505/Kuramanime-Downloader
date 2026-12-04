@@ -18,7 +18,10 @@ class EpisodeLinkLoader(private val http: KuramaHttpClient) {
     suspend fun load(episodeUrl: String, html: String): List<EpisodeMirror> {
         val context = MirrorExtractor.parseLinkContext(html, episodeUrl)
         val env = fetchEnv(context, episodeUrl) ?: DEFAULT_ENV
-        val token = fetchAccessToken(context, env, episodeUrl) ?: return emptyList()
+        val token = fetchAccessToken(context, env, episodeUrl)
+            ?: throw SiteException(
+                "Token akses halaman tidak didapat. Situs mungkin mengubah alurnya; coba lagi."
+            )
         val page = fetchCurrentPage(context, episodeUrl)
 
         val fetched = http.postForm(
@@ -81,7 +84,9 @@ class EpisodeLinkLoader(private val http: KuramaHttpClient) {
                 )
             )
             fetched.html.trim().ifBlank { null }
-        }.getOrNull()
+        }.getOrElse { error ->
+            throw SiteException("Gagal meminta token halaman: ${error.message}", error)
+        }
     }
 
     private suspend fun fetchCurrentPage(

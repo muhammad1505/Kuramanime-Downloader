@@ -10,6 +10,7 @@ import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.preferences.SettingsRepository
 import com.kuramanime.downloader.data.preferences.SettingsSanitizer
 import com.kuramanime.downloader.data.remote.EpisodeMirror
+import com.kuramanime.downloader.data.remote.MediaResolver
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
 import com.kuramanime.downloader.data.remote.SiteException
 import com.kuramanime.downloader.util.formatFileSize
@@ -51,6 +52,8 @@ class DownloadEngine(
     private val historyDao: HistoryDao,
     settingsRepository: SettingsRepository,
     private val logger: FileLogger,
+    /** Mengubah halaman mirror menjadi tautan media langsung. */
+    private val resolver: MediaResolver,
     /** Mengambil daftar mirror terbaru untuk sebuah halaman episode. */
     private val resolveMirrors: suspend (episodeUrl: String) -> List<EpisodeMirror>
 ) {
@@ -171,6 +174,10 @@ class DownloadEngine(
             return
         }
 
+        logger.info(
+            TAG,
+            "Mulai unduh: $fileName dari ${entity.source} (${hostOf(entity.url)})"
+        )
         downloadDao.updateStatus(id, DownloadStatus.DOWNLOADING, null, now())
         _downloading.update { it + 1 }
         val triedUrls = mutableSetOf(entity.url)
@@ -264,8 +271,11 @@ class DownloadEngine(
 
         val candidates = mirrors.filter { mirror ->
             val url = mirror.url ?: return@filter false
+            // Halaman mirror seperti kDrive/kTurbo tidak punya ekstensi berkas;
+            // tautannya tetap layak dicoba karena akan di-resolve ke media.
+            val mirrorExtension = extensionOf(url)
             url !in triedUrls &&
-                extensionOf(url) == extension &&
+                (mirrorExtension.isEmpty() || mirrorExtension == extension) &&
                 (entity.quality.isNullOrBlank() || mirror.quality == entity.quality)
         }
         if (candidates.isEmpty()) {
@@ -294,13 +304,15 @@ class DownloadEngine(
         target: DownloadStorage.Target
     ): TransferResult? {
         val resumeFrom = target.existingBytes
+        val media = resolver.resolve(entity.url)
         val request = Request.Builder()
-            .url(entity.url)
+            .url(media.url)
             .header("User-Agent", SITE_USER_AGENT)
             .header("Accept", "*/*")
             .header("Accept-Encoding", "identity")
             .header("Referer", SITE_REFERER)
             .apply {
+                media.headers.forEach { (key, value) -> header(key, value) }
                 if (resumeFrom > 0L) {
                     header("Range", "bytes=$resumeFrom-")
                 }
@@ -314,6 +326,13 @@ class DownloadEngine(
             }
             if (!response.isSuccessful) {
                 throw SiteException("Server tautan mengembalikan kode ${response.code}.")
+            }
+            val contentType = response.header("Content-Type").orEmpty().lowercase()
+            if (contentType.startsWith("text/html") || contentType.startsWith("application/xhtml")) {
+                throw SiteException(
+                    "Server mengirim halaman web, bukan berkas video. " +
+                        "Coba mirror lain pada halaman episode."
+                )
             }
             val body = response.body ?: throw SiteException("Tautan unduhan tidak memiliki isi.")
 
