@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -277,6 +278,7 @@ private fun PlayerContent(
     var aspectMode by remember { mutableStateOf(AspectMode.Fit) }
     var subtitleSize by remember { mutableFloatStateOf(1f) }
     var controlsVisible by remember { mutableStateOf(true) }
+    var fullscreen by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
@@ -655,6 +657,10 @@ private fun PlayerContent(
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
     }
 
+    LaunchedEffect(activity, fullscreen) {
+        activity?.let { setSystemBarsHidden(it, fullscreen) }
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         saveProgress(force = true)
         if (!PlayerPip.inPip) {
@@ -982,9 +988,23 @@ private fun PlayerContent(
                                 )
                             )
                         },
-                        onOpenSettings = {
-                            panelTab = PlayerTab.Settings
-                            panelOpen = true
+                        fullscreen = fullscreen,
+                        onToggleFullscreen = {
+                            fullscreen = !fullscreen
+                            showBanner(
+                                if (fullscreen) {
+                                    R.drawable.ic_fullscreen
+                                } else {
+                                    R.drawable.ic_fullscreen_exit
+                                },
+                                context.getString(
+                                    if (fullscreen) {
+                                        R.string.player_fullscreen
+                                    } else {
+                                        R.string.player_exit_fullscreen
+                                    }
+                                )
+                            )
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
@@ -1119,6 +1139,7 @@ private fun PlayerTopBar(
                     listOf(Color(0xE6000000), Color(0x88000000), Color.Transparent)
                 )
             )
+            .statusBarsPadding()
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1334,7 +1355,8 @@ private fun PlayerBottomBar(
     onOpenSubtitles: () -> Unit,
     onOpenAudio: () -> Unit,
     onCycleAspect: () -> Unit,
-    onOpenSettings: () -> Unit,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -1405,10 +1427,20 @@ private fun PlayerBottomBar(
                 onClick = onCycleAspect
             )
             QuickAction(
-                iconRes = R.drawable.ic_settings,
-                label = stringResource(R.string.player_settings),
+                iconRes = if (fullscreen) {
+                    R.drawable.ic_fullscreen_exit
+                } else {
+                    R.drawable.ic_fullscreen
+                },
+                label = stringResource(
+                    if (fullscreen) {
+                        R.string.player_exit_fullscreen
+                    } else {
+                        R.string.player_fullscreen
+                    }
+                ),
                 value = null,
-                onClick = onOpenSettings
+                onClick = onToggleFullscreen
             )
         }
     }

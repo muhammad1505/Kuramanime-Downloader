@@ -33,12 +33,18 @@ class DownloadRepository(
     val failedDownloads: Flow<List<DownloadEntity>> =
         downloadDao.observeByStatus(DownloadStatus.FAILED)
 
+    /** Melengkapi sampul baris unduhan lama dari judul yang sama. */
+    suspend fun fillPosterByTitle(animeTitle: String, posterUrl: String?) {
+        if (posterUrl.isNullOrBlank()) {
+            return
+        }
+        downloadDao.fillPosterByTitle(animeTitle, posterUrl)
+    }
+
     suspend fun enqueue(request: DownloadRequest): Long {
         // Baris dari versi lama belum menyimpan sampul. Saat anime yang sama
         // diunduh lagi, lengkapi semua barisnya supaya daftar tidak belang.
-        request.posterUrl?.takeIf { it.isNotBlank() }?.let { poster ->
-            downloadDao.fillPosterByTitle(request.animeTitle, poster)
-        }
+        fillPosterByTitle(request.animeTitle, request.posterUrl)
         val existing = downloadDao.findActiveByUrl(request.url, ACTIVE_STATUSES)
         if (existing != null) {
             if (existing.status == DownloadStatus.PAUSED) {

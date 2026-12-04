@@ -19,5 +19,6 @@ data class HistoryEntity(
     val source: String? = null,
     val filePath: String,
     val fileSize: Long? = null,
+    val posterUrl: String? = null,
     val downloadedAt: Long = System.currentTimeMillis()
 )

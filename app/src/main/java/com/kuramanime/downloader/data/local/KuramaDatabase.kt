@@ -29,7 +29,7 @@ import com.kuramanime.downloader.data.local.entity.WatchProgressEntity
         HistoryEntity::class,
         WatchProgressEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -82,13 +82,56 @@ abstract class KuramaDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Versi 5 menyimpan URL poster pada riwayat. Baris lama diisi dari
+         * unduhan dengan judul yang sama bila sudah punya poster.
+         */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE history ADD COLUMN posterUrl TEXT")
+                db.execSQL(
+                    "UPDATE history SET posterUrl = (" +
+                        "SELECT downloads.posterUrl FROM downloads " +
+                        "WHERE downloads.animeTitle = history.animeTitle " +
+                        "AND downloads.posterUrl IS NOT NULL " +
+                        "AND downloads.posterUrl != '' " +
+                        "ORDER BY downloads.createdAt DESC LIMIT 1) " +
+                        "WHERE posterUrl IS NULL"
+                )
+                db.execSQL(
+                    "UPDATE history SET posterUrl = (" +
+                        "SELECT subscriptions.posterUrl FROM subscriptions " +
+                        "WHERE subscriptions.animeTitle = history.animeTitle " +
+                        "AND subscriptions.posterUrl IS NOT NULL " +
+                        "AND subscriptions.posterUrl != '' LIMIT 1) " +
+                        "WHERE posterUrl IS NULL"
+                )
+                db.execSQL(
+                    "UPDATE downloads SET posterUrl = (" +
+                        "SELECT subscriptions.posterUrl FROM subscriptions " +
+                        "WHERE subscriptions.animeTitle = downloads.animeTitle " +
+                        "AND subscriptions.posterUrl IS NOT NULL " +
+                        "AND subscriptions.posterUrl != '' LIMIT 1) " +
+                        "WHERE posterUrl IS NULL"
+                )
+                db.execSQL(
+                    "UPDATE downloads SET posterUrl = (" +
+                        "SELECT anime.coverUrl FROM anime " +
+                        "WHERE anime.title = downloads.animeTitle " +
+                        "AND anime.coverUrl IS NOT NULL " +
+                        "AND anime.coverUrl != '' LIMIT 1) " +
+                        "WHERE posterUrl IS NULL"
+                )
+            }
+        }
+
         fun create(context: Context): KuramaDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 KuramaDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

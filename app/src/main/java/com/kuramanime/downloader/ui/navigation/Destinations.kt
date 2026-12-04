@@ -49,7 +49,7 @@ sealed class KuramaDestination(
         R.drawable.ic_search
     )
     data object EpisodeLinks : KuramaDestination(
-        "episode?url={url}&title={title}&ep={ep}",
+        "episode?url={url}&title={title}&ep={ep}&poster={poster}",
         R.string.title_episode_links,
         R.drawable.ic_download
     )

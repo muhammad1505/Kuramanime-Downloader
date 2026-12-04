@@ -23,8 +23,7 @@ object AppViewModelProvider {
         initializer {
             HomeViewModel(
                 dashboardRepository = container.dashboardRepository,
-                animeRepository = container.animeRepository,
-                watchProgressRepository = container.watchProgressRepository
+                animeRepository = container.animeRepository
             )
         }
     }
@@ -51,6 +50,8 @@ object AppViewModelProvider {
                 AnimeDetailViewModel(
                     repository = container.animeRepository,
                     subscriptions = container.subscriptionRepository,
+                    downloads = container.downloadRepository,
+                    history = container.historyRepository,
                     animeUrl = animeUrl
                 )
             }

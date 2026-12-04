@@ -18,6 +18,13 @@ interface HistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(history: HistoryEntity): Long
 
+    /** Melengkapi sampul baris lama tanpa menimpa sampul yang sudah ada. */
+    @Query(
+        "UPDATE history SET posterUrl = :posterUrl " +
+            "WHERE animeTitle = :animeTitle AND (posterUrl IS NULL OR posterUrl = '')"
+    )
+    suspend fun fillPosterByTitle(animeTitle: String, posterUrl: String)
+
     @Query("DELETE FROM history WHERE id = :id")
     suspend fun deleteById(id: Long)
 

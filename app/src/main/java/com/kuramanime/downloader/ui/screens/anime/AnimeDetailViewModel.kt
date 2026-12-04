@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.kuramanime.downloader.data.local.entity.SubscriptionEntity
 import com.kuramanime.downloader.data.remote.AnimeDetail
 import com.kuramanime.downloader.data.repository.AnimeRepository
+import com.kuramanime.downloader.data.repository.DownloadRepository
+import com.kuramanime.downloader.data.repository.HistoryRepository
 import com.kuramanime.downloader.data.repository.SubscriptionRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -25,6 +27,8 @@ data class AnimeDetailUiState(
 class AnimeDetailViewModel(
     private val repository: AnimeRepository,
     private val subscriptions: SubscriptionRepository,
+    private val downloads: DownloadRepository,
+    private val history: HistoryRepository,
     private val animeUrl: String
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AnimeDetailUiState())
@@ -50,6 +54,17 @@ class AnimeDetailViewModel(
             try {
                 val detail = repository.animeDetail(animeUrl)
                 _uiState.update { it.copy(isLoading = false, detail = detail) }
+                // Baris unduhan dan riwayat dari versi lama belum punya
+                // sampul. Lengkapi saat detail anime yang sama dibuka lagi.
+                try {
+                    downloads.fillPosterByTitle(detail.title, detail.posterUrl)
+                    history.fillPosterByTitle(detail.title, detail.posterUrl)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Backfill bersifat pelengkap; kegagalan tidak boleh
+                    // menggagalkan tampilan detail.
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

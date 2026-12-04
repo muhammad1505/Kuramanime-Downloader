@@ -95,8 +95,10 @@ class SubscriptionChecker(
             withNew++
             newCount += fresh.size
             // Langganan lama belum punya poster; detail yang baru dimuat
-            // menjadi sumber gambar untuk antrean dan notifikasi.
-            val posterUrl = subscription.posterUrl ?: detail.posterUrl
+            // menjadi sumber gambar untuk antrean dan notifikasi. String kosong
+            // juga harus jatuh ke detail, bukan dianggap sudah terisi.
+            val posterUrl = subscription.posterUrl?.takeIf { it.isNotBlank() }
+                ?: detail.posterUrl
 
             val queuedHere = if (subscription.mode == SubscriptionMode.AUTO) {
                 queueDownloads(

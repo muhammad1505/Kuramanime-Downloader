@@ -196,7 +196,8 @@ class DownloadEngine(
                             quality = entity.quality,
                             source = entity.source,
                             filePath = result.filePath,
-                            fileSize = result.bytes
+                            fileSize = result.bytes,
+                            posterUrl = entity.posterUrl
                         )
                     )
                     logger.info(TAG, "Unduhan selesai: $fileName (${result.bytes} byte)")

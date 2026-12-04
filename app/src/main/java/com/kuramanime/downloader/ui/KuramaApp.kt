@@ -79,6 +79,10 @@ fun KuramaApp(
     val isHome = currentDestination?.route == KuramaDestination.Home.route
     val isDownloads = currentDestination?.route == KuramaDestination.Downloads.route
     val isPlayer = currentDestination?.route == KuramaDestination.Player.route
+    // Bottom bar hanya untuk lima layar utama. Layar turunan seperti detail
+    // anime, tautan unduhan, dan pengaturan lanjutan tampil penuh agar tidak
+    // terlihat seperti tab tambahan yang belum selesai.
+    val showBottomBar = currentDestination?.isTopLevel == true
 
     // Tab aktif mengikuti layar tingkat atas terakhir pada back stack, sehingga
     // layar turunan (detail episode, pemutar, Log, ...) tetap menandai tab
@@ -221,7 +225,7 @@ fun KuramaApp(
             }
         },
         bottomBar = {
-            if (!isPlayer) {
+            if (showBottomBar) {
                 Column {
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
@@ -266,15 +270,7 @@ fun KuramaApp(
                 HomeScreen(
                     container = container,
                     onNavigate = { navigate(it) },
-                    onOpenAnime = { animeUrl -> openAnime(animeUrl) },
-                    onContinueWatching = { progress, posterUrl ->
-                        openEpisode(
-                            episodeUrl = progress.videoUri,
-                            animeTitle = progress.animeTitle,
-                            episodeNumber = progress.episode?.toInt() ?: 0,
-                            posterUrl = posterUrl
-                        )
-                    }
+                    onOpenAnime = { animeUrl -> openAnime(animeUrl) }
                 )
             }
             composable(KuramaDestination.Search.route) {

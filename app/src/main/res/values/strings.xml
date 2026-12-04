@@ -51,10 +51,6 @@
     <string name="home_hero_action">Mulai Sekarang</string>
     <string name="home_latest_title">Anime Terbaru</string>
     <string name="home_latest_empty">Belum ada anime terbaru yang dapat dimuat.</string>
-    <string name="home_continue_title">Lanjut Ditonton</string>
-    <string name="home_continue_episode">%1$s · %2$d%% ditonton</string>
-    <string name="home_continue_open">Lanjutkan %1$s</string>
-    <string name="home_continue_empty">Mulai tonton episode dari halaman detail anime, lalu posisi tontonan akan muncul di sini.</string>
     <string name="home_stats_title">Ringkasan</string>
     <string name="home_stat_subscriptions">Langganan</string>
     <string name="home_stat_active">Unduhan aktif</string>
