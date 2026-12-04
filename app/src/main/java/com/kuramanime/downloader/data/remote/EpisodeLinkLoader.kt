@@ -1,6 +1,8 @@
 package com.kuramanime.downloader.data.remote
 
+import java.net.URI
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 /**
  * Memuat tautan unduhan episode yang dirender JavaScript.
@@ -18,14 +20,43 @@ class EpisodeLinkLoader(private val http: KuramaHttpClient) {
     suspend fun load(episodeUrl: String, html: String): List<EpisodeMirror> {
         val context = MirrorExtractor.parseLinkContext(html, episodeUrl)
         val env = fetchEnv(context, episodeUrl) ?: DEFAULT_ENV
-        val token = fetchAccessToken(context, env, episodeUrl)
-            ?: throw SiteException(
-                "Token akses halaman tidak didapat. Situs mungkin mengubah alurnya; coba lagi."
-            )
         val page = fetchCurrentPage(context, episodeUrl)
 
+        // Situs menyatakan domain aktifnya lewat #appUrl. POST ke domain itu
+        // membuat permintaan tidak perlu melewati pengalihan domain lebih dulu.
+        val postUrl = sameOrigin(context.appUrl, episodeUrl)
+
+        var mirrors: List<EpisodeMirror> = emptyList()
+        for (attempt in 1..ATTEMPTS) {
+            val token = fetchAccessToken(context, env, episodeUrl)
+                ?: throw SiteException(
+                    "Token akses halaman tidak didapat. Situs mungkin mengubah alurnya; coba lagi."
+                )
+
+            mirrors = postDownloadPage(postUrl, env, token, page, episodeUrl)
+            if (mirrors.any { it.url != null }) {
+                return mirrors
+            }
+
+            // Situs kadang membalas halaman "tautan belum termuat" walau token
+            // valid; percobaan ulang dengan token baru biasanya berhasil.
+            if (attempt < ATTEMPTS) {
+                delay(RETRY_DELAY_MS)
+            }
+        }
+
+        return mirrors
+    }
+
+    private suspend fun postDownloadPage(
+        postUrl: String,
+        env: Map<String, String>,
+        token: String,
+        page: Int,
+        episodeUrl: String
+    ): List<EpisodeMirror> {
         val fetched = http.postForm(
-            pathOrUrl = episodeUrl,
+            pathOrUrl = postUrl,
             query = mapOf(
                 (env[PAGE_TOKEN_KEY] ?: DEFAULT_ENV.getValue(PAGE_TOKEN_KEY)) to token,
                 (env[STREAM_SERVER_KEY] ?: DEFAULT_ENV.getValue(STREAM_SERVER_KEY)) to
@@ -41,6 +72,17 @@ class EpisodeLinkLoader(private val http: KuramaHttpClient) {
         )
 
         return MirrorExtractor.parseMirrors(fetched.html, fetched.finalUrl)
+    }
+
+    /** Ganti domain [url] dengan [origin] tanpa mengubah path-nya. */
+    private fun sameOrigin(origin: String, url: String): String {
+        val base = origin.trim().trimEnd('/')
+        if (base.isBlank()) {
+            return url
+        }
+
+        val path = runCatching { URI(url).rawPath }.getOrNull().orEmpty()
+        return base + path.ifBlank { "/" }
     }
 
     private suspend fun fetchEnv(
@@ -114,6 +156,8 @@ class EpisodeLinkLoader(private val http: KuramaHttpClient) {
         const val STREAM_SERVER = "kuramadrive"
         const val LOAD_AUTH = "kJuHHkaqcBFXiGMHQf6bJw8YAyDcwGD8Ur"
         const val RANDOM_ID_LENGTH = 6
+        const val ATTEMPTS = 2
+        const val RETRY_DELAY_MS = 800L
 
         const val PREFIX_KEY = "MIX_PREFIX_AUTH_ROUTE_PARAM"
         const val ROUTE_KEY = "MIX_AUTH_ROUTE_PARAM"
