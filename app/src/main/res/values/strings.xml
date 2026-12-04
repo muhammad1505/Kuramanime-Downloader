@@ -89,6 +89,14 @@
     <string name="search_load_more">Muat lebih banyak</string>
     <string name="search_loading_more">Memuat…</string>
 
+    <string name="title_ongoing">Anime Terbaru</string>
+    <string name="ongoing_note">Daftar anime yang sedang tayang, diurutkan dari update terakhir di situs sumber.</string>
+    <string name="ongoing_order">Urut: Terupdate</string>
+    <string name="ongoing_count">%1$d anime</string>
+    <string name="ongoing_empty_title">Belum ada anime terbaru</string>
+    <string name="ongoing_empty_body">Situs sumber belum menampilkan daftar anime yang sedang tayang. Coba lagi nanti.</string>
+    <string name="ongoing_error">Gagal memuat daftar anime terbaru. Periksa koneksi lalu coba lagi.</string>
+
     <string name="title_anime_detail">Detail Anime</string>
     <string name="anime_detail_episode_count">%1$d episode</string>
     <string name="anime_detail_episode_label">Episode %1$d</string>

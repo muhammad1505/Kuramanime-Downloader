@@ -57,6 +57,7 @@ import com.kuramanime.downloader.ui.screens.history.HistoryScreen
 import com.kuramanime.downloader.ui.screens.home.HomeScreen
 import com.kuramanime.downloader.ui.screens.logs.LogsScreen
 import com.kuramanime.downloader.ui.screens.more.MoreScreen
+import com.kuramanime.downloader.ui.screens.ongoing.OngoingScreen
 import com.kuramanime.downloader.ui.screens.player.PlayerScreen
 import com.kuramanime.downloader.ui.screens.search.SearchScreen
 import com.kuramanime.downloader.ui.screens.settings.SettingsScreen
@@ -272,6 +273,12 @@ fun KuramaApp(
             }
             composable(KuramaDestination.Search.route) {
                 SearchScreen(
+                    container = container,
+                    onOpenAnime = { animeUrl -> openAnime(animeUrl) }
+                )
+            }
+            composable(KuramaDestination.Ongoing.route) {
+                OngoingScreen(
                     container = container,
                     onOpenAnime = { animeUrl -> openAnime(animeUrl) }
                 )

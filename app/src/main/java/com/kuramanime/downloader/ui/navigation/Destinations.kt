@@ -24,6 +24,11 @@ sealed class KuramaDestination(
 ) {
     data object Home : KuramaDestination("home", R.string.nav_home, R.drawable.ic_home, true)
     data object Search : KuramaDestination("search", R.string.nav_search, R.drawable.ic_search)
+    data object Ongoing : KuramaDestination(
+        "ongoing",
+        R.string.title_ongoing,
+        R.drawable.ic_fire
+    )
     data object Downloads : KuramaDestination(
         "downloads",
         R.string.nav_downloads,
@@ -85,6 +90,7 @@ sealed class KuramaDestination(
         val all: List<KuramaDestination> = listOf(
             Home,
             Search,
+            Ongoing,
             Downloads,
             Subscriptions,
             More,

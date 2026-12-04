@@ -12,6 +12,7 @@ import com.kuramanime.downloader.ui.screens.history.HistoryViewModel
 import com.kuramanime.downloader.ui.screens.home.HomeViewModel
 import com.kuramanime.downloader.ui.screens.logs.LogsViewModel
 import com.kuramanime.downloader.ui.screens.more.MoreViewModel
+import com.kuramanime.downloader.ui.screens.ongoing.OngoingViewModel
 import com.kuramanime.downloader.ui.screens.search.SearchViewModel
 import com.kuramanime.downloader.ui.screens.settings.SettingsViewModel
 import com.kuramanime.downloader.ui.screens.stats.StatsViewModel
@@ -30,6 +31,18 @@ object AppViewModelProvider {
 
     fun search(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
         initializer { SearchViewModel(container.animeRepository) }
+    }
+
+    fun ongoing(
+        container: AppContainer,
+        fallbackError: String
+    ): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            OngoingViewModel(
+                repository = container.animeRepository,
+                fallbackError = fallbackError
+            )
+        }
     }
 
     fun animeDetail(container: AppContainer, animeUrl: String): ViewModelProvider.Factory =

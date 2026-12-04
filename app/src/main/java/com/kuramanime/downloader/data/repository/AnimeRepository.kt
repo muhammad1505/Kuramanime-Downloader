@@ -25,12 +25,36 @@ class AnimeRepository(
     private val logger: FileLogger,
     private val linkCache: EpisodeLinkCache = EpisodeLinkCache()
 ) {
-    /** Anime terbaru dari beranda situs. */
+    /**
+     * Anime terbaru diambil dari daftar "Sedang Tayang" yang diurutkan
+     * berdasarkan update terakhir, bukan dari kartu sidebar beranda.
+     */
     suspend fun latestAnime(): List<AnimeCard> {
-        val fetched = http.fetchPage("/", referer = http.siteBase())
-        val cards = AnimeScraper.parseLatestPage(fetched.html, fetched.finalUrl)
-        logger.info(TAG, "Beranda: ${cards.size} anime terbaru")
+        val page = ongoingAnime(page = 1)
+        val cards = page.results.map { result ->
+            AnimeCard(
+                title = result.title,
+                animeUrl = result.url,
+                posterUrl = result.posterUrl,
+                meta = listOf(result.meta, result.status)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            )
+        }
+        logger.info(TAG, "Beranda: ${cards.size} anime terbaru dari daftar ongoing")
         return cards
+    }
+
+    /** Daftar anime yang sedang tayang, diurutkan dari update terakhir. */
+    suspend fun ongoingAnime(page: Int = 1): AnimeSearchPage {
+        val safePage = page.coerceAtLeast(1)
+        val fetched = http.fetchPage(
+            pathOrUrl = "/quick/ongoing?order_by=updated&page=$safePage",
+            referer = "${http.siteBase()}/quick/ongoing?order_by=updated"
+        )
+        val result = AnimeScraper.parseOngoingPage(fetched.html, fetched.finalUrl, safePage)
+        logger.info(TAG, "Anime terbaru halaman $safePage: ${result.results.size} anime")
+        return result
     }
 
     suspend fun search(keyword: String, page: Int = 1): AnimeSearchPage {

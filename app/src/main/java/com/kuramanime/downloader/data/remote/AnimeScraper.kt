@@ -44,6 +44,73 @@ object AnimeScraper {
         return cards.values.toList()
     }
 
+    /**
+     * Daftar "Sedang Tayang" dari halaman `/quick/ongoing?order_by=updated`.
+     *
+     * Kartu di halaman ini membungkus tautan episode, jadi URL dikembalikan ke
+     * halaman anime sebelum disimpan. Halaman daftar memakai markup
+     * `.filter__gallery` yang berbeda dari hasil pencarian.
+     */
+    fun parseOngoingPage(html: String, pageUrl: String, page: Int): AnimeSearchPage {
+        val document = Jsoup.parse(html, pageUrl)
+        val container = document.getElementById("animeList") ?: document
+        val results = LinkedHashMap<String, AnimeSearchResult>()
+
+        val nodes = container.select(
+            ".filter__gallery, .product__item, .product__sidebar__view__item"
+        )
+        for (node in nodes) {
+            val card = if (node.hasClass("filter__gallery")) {
+                node.selectFirst(".product__sidebar__view__item") ?: node
+            } else {
+                node
+            }
+            val link = card.selectFirst("a[href]")
+                ?: card.parents().firstOrNull { it.tagName() == "a" && it.hasAttr("href") }
+                ?: node.selectFirst("a[href]")
+                ?: continue
+            val href = link.absUrl("href").substringBefore('#')
+            if (href.isBlank()) {
+                continue
+            }
+
+            val animeUrl = EPISODE_SUFFIX.replace(href, "")
+            if (!isAnimeUrl(animeUrl) || results.containsKey(animeUrl)) {
+                continue
+            }
+
+            val title = cleanText(card.selectFirst("h5")?.text())
+                ?: cleanText(link.attr("title"))
+                ?: cleanText(link.text())
+                ?: continue
+            val poster = cleanText(card.attr("data-setbg"))
+                ?: cleanText(card.selectFirst("img")?.absUrl("src"))
+            val type = cleanText(card.selectFirst(".view")?.text()).orEmpty()
+            val status = cleanText(card.selectFirst(".status span")?.text())
+                ?: cleanText(card.selectFirst(".d-none span")?.text())
+                ?: ""
+            val episode = cleanText(card.selectFirst(".ep")?.text()).orEmpty()
+            val meta = listOf(episode, type)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+
+            results[animeUrl] = AnimeSearchResult(
+                title = title,
+                url = animeUrl,
+                meta = meta,
+                type = type,
+                status = status,
+                posterUrl = poster
+            )
+        }
+
+        return AnimeSearchPage(
+            results = results.values.toList(),
+            page = page,
+            hasNextPage = hasNextPage(document, page)
+        )
+    }
+
     fun parseSearchPage(html: String, pageUrl: String, page: Int): AnimeSearchPage {
         val document = Jsoup.parse(html, pageUrl)
         val container = document.getElementById("animeList") ?: document

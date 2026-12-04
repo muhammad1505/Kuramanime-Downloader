@@ -77,6 +77,7 @@ fun HomeScreen(
         else -> HomeContent(
             state = state,
             onStart = { onNavigate(KuramaDestination.Search) },
+            onSeeAllLatest = { onNavigate(KuramaDestination.Ongoing) },
             onSeeHistory = { onNavigate(KuramaDestination.History) },
             onRetryLatest = viewModel::loadLatest,
             onOpenAnime = onOpenAnime,
@@ -89,6 +90,7 @@ fun HomeScreen(
 private fun HomeContent(
     state: HomeUiState,
     onStart: () -> Unit,
+    onSeeAllLatest: () -> Unit,
     onSeeHistory: () -> Unit,
     onRetryLatest: () -> Unit,
     onOpenAnime: (String) -> Unit,
@@ -112,7 +114,7 @@ private fun HomeContent(
                 title = stringResource(R.string.home_latest_title),
                 iconRes = R.drawable.ic_fire,
                 actionLabel = stringResource(R.string.action_see_all),
-                onAction = onStart,
+                onAction = onSeeAllLatest,
                 loading = state.latestLoading && state.latest.isEmpty()
             )
         }
