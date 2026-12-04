@@ -16,6 +16,8 @@ data class SubscriptionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val animeTitle: String,
     val animeUrl: String,
+    /** Sampul anime agar daftar langganan dan unduhan otomatis punya gambar. */
+    val posterUrl: String? = null,
     val lastEpisode: Double = 0.0,
     val quality: String? = null,
     val source: String? = null,

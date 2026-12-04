@@ -1,58 +1,82 @@
 package com.kuramanime.downloader.ui.screens.player
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.media.AudioManager
+import android.os.Build
+import android.view.LayoutInflater
+import android.view.TextureView
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
@@ -63,6 +87,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -78,14 +103,23 @@ import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.LoadingScreen
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private const val REFERER = "https://kuramanime.com/"
 private const val SAVE_INTERVAL_MS = 5_000L
 private const val CONTROLS_TIMEOUT_MS = 4_000L
+private const val SEEK_STEP_MS = 10_000L
+private const val SEEK_SWIPE_MS = 90_000f
+private const val LANDSCAPE_START_MS = 1_500L
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+private val SLEEP_PRESETS = listOf(0, 15, 30, 45, 60, 90, 120)
+private val SUBTITLE_SIZES = listOf(0.85f, 1f, 1.3f)
 
 private sealed interface ResolveState {
     data object Loading : ResolveState
@@ -99,16 +133,51 @@ private enum class AspectMode {
     Zoom
 }
 
+private enum class PlayerTab {
+    Subtitle,
+    Audio,
+    Settings
+}
+
+private enum class DragAxis {
+    NONE,
+    SEEK,
+    BRIGHTNESS,
+    VOLUME
+}
+
+private enum class LevelKind {
+    BRIGHTNESS,
+    VOLUME
+}
+
+private data class LevelOverlay(val kind: LevelKind, val value: Float)
+
+private data class SeekPreview(val targetMs: Long, val deltaMs: Long)
+
+private data class PlayerBanner(
+    val iconRes: Int,
+    val title: String,
+    val message: String? = null
+)
+
 private data class TrackOption(
     val label: String,
     val group: Tracks.Group,
     val index: Int
-)
+) {
+    fun sameAs(other: TrackOption?): Boolean =
+        other != null && index == other.index && group == other.group
+}
 
 /**
  * Pemutar streaming Media3 bergaya layar penuh.
  *
  * Tautan mirror diubah dulu menjadi berkas media langsung oleh [MediaResolver].
+ * Kontrol memakai deck ala pemutar SamehadakuDL: top bar, transport tengah,
+ * scrubber tipis, panel subtitle/audio/setelan, gestur kecerahan-volume-seek,
+ * timer tidur, tangkapan layar, dan Picture-in-Picture.
+ *
  * Posisi tontonan disimpan ke [PlaybackPositionStore] untuk melanjutkan
  * pemutaran dan ke [WatchProgressRepository] untuk kartu "Lanjut Ditonton"
  * di Beranda.
@@ -182,24 +251,64 @@ private fun PlayerContent(
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val hostView = LocalView.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val failedMessage = stringResource(R.string.player_failed)
+    val trackFallback = stringResource(R.string.player_track_fallback)
+    val offLabel = stringResource(R.string.player_track_off)
+    val autoLabel = stringResource(R.string.player_track_auto)
+    val playerTitle = title.ifBlank { stringResource(R.string.title_player) }
+    val sleepTimerLabel = stringResource(R.string.player_sleep_timer)
+    val sleepOffLabel = stringResource(R.string.player_sleep_off)
+    val sleepFinishedLabel = stringResource(R.string.player_sleep_finished)
+    val screenshotLabel = stringResource(R.string.player_screenshot)
+    val screenshotFailedLabel = stringResource(R.string.player_screenshot_failed)
+    val pipLabel = stringResource(R.string.player_pip)
+    val pipFailedLabel = stringResource(R.string.player_pip_failed)
+    val lockedHint = stringResource(R.string.player_locked_hint)
+    val lockLabel = stringResource(R.string.player_lock)
+    val unlockLabel = stringResource(R.string.player_unlock)
+    val replayLabel = stringResource(R.string.player_replay)
+    val endedLabel = stringResource(R.string.player_ended)
 
     var attempt by remember { mutableIntStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var speed by remember { mutableFloatStateOf(1f) }
     var aspectMode by remember { mutableStateOf(AspectMode.Fit) }
+    var subtitleSize by remember { mutableFloatStateOf(1f) }
     var controlsVisible by remember { mutableStateOf(true) }
-    var immersive by remember { mutableStateOf(true) }
+    var locked by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
+    var buffering by remember { mutableStateOf(false) }
+    var ended by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var bufferedMs by remember { mutableLongStateOf(0L) }
     var scrubbing by remember { mutableStateOf(false) }
+    var scrubPosition by remember { mutableLongStateOf(0L) }
     var tracks by remember { mutableStateOf<Tracks?>(null) }
+    var panelOpen by remember { mutableStateOf(false) }
+    var panelTab by remember { mutableStateOf(PlayerTab.Subtitle) }
+    var banner by remember { mutableStateOf<PlayerBanner?>(null) }
+    var bannerToken by remember { mutableIntStateOf(0) }
+    var levelOverlay by remember { mutableStateOf<LevelOverlay?>(null) }
+    var seekPreview by remember { mutableStateOf<SeekPreview?>(null) }
+    var sleepMinutes by remember { mutableIntStateOf(0) }
+    var sleepDeadlineMs by remember { mutableLongStateOf(0L) }
+    var sleepRemainingMs by remember { mutableLongStateOf(0L) }
+    var selectedTextOption by remember { mutableStateOf<TrackOption?>(null) }
+    var selectedAudioOption by remember { mutableStateOf<TrackOption?>(null) }
+    var subtitlesEnabled by remember { mutableStateOf(true) }
+    var screenshotToken by remember { mutableIntStateOf(0) }
+    var screenshotSaving by remember { mutableStateOf(false) }
+    var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
+    var rotationHandedOff by rememberSaveable { mutableStateOf(false) }
+    val playerViewRef = remember { mutableStateOf<PlayerView?>(null) }
 
-    val positionKey = resumeKey.ifBlank { media.url }
     val episodeValue = episodeNumber.takeIf { it > 0 }?.toDouble()
+    val positionKey = resumeKey.ifBlank { media.url }
 
-    val player = remember(media, attempt) {
+    val exoPlayer = remember(media, attempt) {
         val headers = mapOf("Referer" to REFERER) + media.headers
         val dataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(SITE_USER_AGENT)
@@ -213,13 +322,71 @@ private fun PlayerContent(
             }
     }
 
+    val audioManager = remember {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    val maxVolume = remember {
+        audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    }
+    var volumeLevel by remember {
+        mutableFloatStateOf(
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
+        )
+    }
+    var lastAudibleVolume by remember { mutableFloatStateOf(0.5f) }
+    var brightness by remember {
+        mutableFloatStateOf(
+            activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+        )
+    }
+
+    fun showBanner(iconRes: Int, bannerTitle: String, message: String? = null) {
+        banner = PlayerBanner(iconRes, bannerTitle, message)
+        bannerToken++
+    }
+
+    fun setBrightness(value: Float) {
+        val window = activity?.window ?: return
+        val clamped = value.coerceIn(0.01f, 1f)
+        val attributes = window.attributes
+        attributes.screenBrightness = clamped
+        window.attributes = attributes
+        brightness = clamped
+    }
+
+    fun setVolume(value: Float) {
+        val target = (value.coerceIn(0f, 1f) * maxVolume).roundToInt()
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        volumeLevel = target.toFloat() / maxVolume
+    }
+
+    fun toggleMute() {
+        if (volumeLevel > 0f) {
+            lastAudibleVolume = volumeLevel
+            setVolume(0f)
+        } else {
+            setVolume(lastAudibleVolume.coerceAtLeast(0.15f))
+        }
+    }
+
+    fun seekTo(targetMs: Long) {
+        val duration = exoPlayer.duration
+        val target = if (duration > 0L) {
+            targetMs.coerceIn(0L, duration)
+        } else {
+            targetMs.coerceAtLeast(0L)
+        }
+        exoPlayer.seekTo(target)
+        positionMs = target
+    }
+
     fun saveProgress(force: Boolean = false) {
-        val duration = player.duration
+        val duration = exoPlayer.duration
         if (duration <= 0L) {
             return
         }
-        val position = player.currentPosition
-        if (!force && !player.isPlaying) {
+        val position = exoPlayer.currentPosition
+        if (!force && !exoPlayer.isPlaying) {
             return
         }
         positions.saveAsync(positionKey, position, duration)
@@ -234,7 +401,81 @@ private fun PlayerContent(
         }
     }
 
-    DisposableEffect(player) {
+    fun saveCompleted() {
+        positions.saveAsync(positionKey, 0L, 0L)
+        if (resumeKey.isNotBlank() && title.isNotBlank()) {
+            watchProgress.saveAsync(
+                animeTitle = title,
+                episode = episodeValue,
+                episodePageUrl = resumeKey,
+                positionMs = 0L,
+                durationMs = 0L
+            )
+        }
+    }
+
+    fun setSleep(minutes: Int) {
+        sleepMinutes = minutes.coerceAtLeast(0)
+        if (sleepMinutes <= 0) {
+            sleepDeadlineMs = 0L
+            sleepRemainingMs = 0L
+            showBanner(R.drawable.ic_bedtime, sleepTimerLabel, sleepOffLabel)
+            return
+        }
+        val millis = sleepMinutes * 60_000L
+        sleepDeadlineMs = System.currentTimeMillis() + millis
+        sleepRemainingMs = millis
+        showBanner(
+            R.drawable.ic_bedtime,
+            sleepTimerLabel,
+            context.getString(R.string.player_sleep_active, sleepMinutes)
+        )
+    }
+
+    val screenshotPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            screenshotToken++
+        } else {
+            showBanner(
+                R.drawable.ic_screenshot,
+                screenshotLabel,
+                context.getString(R.string.player_screenshot_permission)
+            )
+        }
+    }
+
+    fun takeScreenshot() {
+        if (screenshotSaving) {
+            return
+        }
+        val needsLegacyPermission = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsLegacyPermission) {
+            screenshotPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            screenshotToken++
+        }
+    }
+
+    val pipSupported = remember(context) { PlayerPip.isSupported(context) }
+
+    fun enterPip() {
+        if (!PlayerPip.enter(activity)) {
+            showBanner(R.drawable.ic_pip, pipLabel, pipFailedLabel)
+        }
+    }
+
+    fun leave() {
+        saveProgress(force = true)
+        onBack()
+    }
+
+    DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 errorMessage = failedMessage
@@ -248,69 +489,137 @@ private fun PlayerContent(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                durationMs = player.duration.coerceAtLeast(0L)
+                durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                buffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_ENDED) {
-                    positions.saveAsync(positionKey, 0L, 0L)
-                    if (resumeKey.isNotBlank()) {
-                        watchProgress.saveAsync(
-                            animeTitle = title,
-                            episode = episodeValue,
-                            episodePageUrl = resumeKey,
-                            positionMs = 0L,
-                            durationMs = 0L
-                        )
-                    }
+                    ended = true
+                    controlsVisible = true
+                    saveCompleted()
                 }
             }
 
             override fun onTracksChanged(currentTracks: Tracks) {
                 tracks = currentTracks
             }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoAspect = videoSize.width.toFloat() / videoSize.height
+                    PlayerPip.aspectRatio = videoAspect
+                }
+            }
         }
-        player.addListener(listener)
+        exoPlayer.addListener(listener)
         onDispose {
             saveProgress(force = true)
-            player.removeListener(listener)
-            player.release()
+            exoPlayer.removeListener(listener)
+            exoPlayer.release()
         }
     }
 
-    LaunchedEffect(player, positionKey) {
-        tracks = player.currentTracks
-        durationMs = player.duration.coerceAtLeast(0L)
+    LaunchedEffect(exoPlayer, positionKey) {
+        tracks = exoPlayer.currentTracks
+        durationMs = exoPlayer.duration.coerceAtLeast(0L)
+        selectedTextOption = null
+        selectedAudioOption = null
+        subtitlesEnabled = true
         val saved = positions.positionMs(positionKey)
         if (saved > 0L) {
-            player.seekTo(saved)
+            exoPlayer.seekTo(saved)
         }
     }
 
-    LaunchedEffect(player) {
+    LaunchedEffect(exoPlayer) {
         while (isActive) {
             if (!scrubbing) {
-                positionMs = player.currentPosition.coerceAtLeast(0L)
-                durationMs = player.duration.coerceAtLeast(0L)
+                positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             }
-            delay(500L)
+            durationMs = exoPlayer.duration.coerceAtLeast(0L)
+            bufferedMs = exoPlayer.bufferedPosition.coerceAtLeast(0L)
+            delay(250L)
         }
     }
 
-    LaunchedEffect(player) {
+    LaunchedEffect(exoPlayer) {
         while (isActive) {
             delay(SAVE_INTERVAL_MS)
             saveProgress()
         }
     }
 
-    LaunchedEffect(controlsVisible, isPlaying) {
-        if (controlsVisible && isPlaying) {
+    LaunchedEffect(controlsVisible, isPlaying, panelOpen, locked, ended) {
+        if (controlsVisible && isPlaying && !panelOpen && !locked && !ended) {
             delay(CONTROLS_TIMEOUT_MS)
             controlsVisible = false
         }
     }
 
+    LaunchedEffect(bannerToken) {
+        if (bannerToken > 0) {
+            delay(1_800L)
+            banner = null
+        }
+    }
+
+    LaunchedEffect(sleepDeadlineMs) {
+        val deadline = sleepDeadlineMs
+        if (deadline <= 0L) {
+            sleepRemainingMs = 0L
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            val remaining = deadline - System.currentTimeMillis()
+            sleepRemainingMs = remaining.coerceAtLeast(0L)
+            if (remaining <= 0L) {
+                exoPlayer.pause()
+                sleepDeadlineMs = 0L
+                sleepMinutes = 0
+                sleepRemainingMs = 0L
+                showBanner(R.drawable.ic_bedtime, sleepTimerLabel, sleepFinishedLabel)
+                break
+            }
+            delay(1_000L)
+        }
+    }
+
+    LaunchedEffect(screenshotToken) {
+        if (screenshotToken == 0) {
+            return@LaunchedEffect
+        }
+        val texture = playerViewRef.value?.videoSurfaceView as? TextureView
+        val bitmap = texture?.bitmap
+        if (bitmap == null) {
+            showBanner(R.drawable.ic_screenshot, screenshotLabel, screenshotFailedLabel)
+            return@LaunchedEffect
+        }
+        screenshotSaving = true
+        val saved = try {
+            withContext(Dispatchers.IO) {
+                PlayerScreenshots.save(context, bitmap, playerTitle)
+            }
+        } finally {
+            bitmap.recycle()
+            screenshotSaving = false
+        }
+        if (saved != null) {
+            showBanner(
+                R.drawable.ic_screenshot,
+                screenshotLabel,
+                context.getString(
+                    R.string.player_screenshot_saved_path,
+                    PlayerScreenshots.GALLERY_PATH
+                )
+            )
+        } else {
+            showBanner(R.drawable.ic_screenshot, screenshotLabel, screenshotFailedLabel)
+        }
+    }
+
     DisposableEffect(hostView) {
-        hostView.keepScreenOn = true
         onDispose { hostView.keepScreenOn = false }
+    }
+    SideEffect {
+        hostView.keepScreenOn = isPlaying || buffering
     }
 
     DisposableEffect(activity) {
@@ -318,20 +627,51 @@ private fun PlayerContent(
             return@DisposableEffect onDispose { }
         }
         val previousOrientation = activity.requestedOrientation
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity.requestedOrientation =
+            if (rotationHandedOff) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
         setSystemBarsHidden(activity, true)
         onDispose {
             setSystemBarsHidden(activity, false)
-            activity.requestedOrientation = previousOrientation
+            activity.requestedOrientation =
+                previousOrientation.takeIf { it != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                    ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            val window = activity.window
+            val attributes = window.attributes
+            attributes.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            window.attributes = attributes
         }
+    }
+
+    LaunchedEffect(activity) {
+        if (rotationHandedOff) {
+            return@LaunchedEffect
+        }
+        delay(LANDSCAPE_START_MS)
+        rotationHandedOff = true
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         saveProgress(force = true)
-        player.pause()
+        if (!PlayerPip.inPip) {
+            exoPlayer.pause()
+        }
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler {
+        when {
+            locked -> {
+                locked = false
+                controlsVisible = true
+            }
+            panelOpen -> panelOpen = false
+            else -> leave()
+        }
+    }
 
     val error = errorMessage
     if (error != null) {
@@ -345,14 +685,13 @@ private fun PlayerContent(
         return
     }
 
-    val bigTitle = title.ifBlank { stringResource(R.string.title_player) }
-    val subtitle = if (title.isNotBlank() && episodeNumber > 0) {
-        stringResource(R.string.player_episode, episodeNumber)
-    } else if (quality.isNotBlank()) {
-        quality
+    val selectedTextLabel = if (!subtitlesEnabled) {
+        offLabel
     } else {
-        null
+        tracks.selectedTextLabel(autoLabel, trackFallback)
     }
+    val selectedAudioLabel = tracks.selectedAudioLabel(autoLabel, trackFallback)
+    val displayPosition = if (scrubbing) scrubPosition else positionMs
 
     Box(
         modifier = Modifier
@@ -362,120 +701,394 @@ private fun PlayerContent(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                PlayerView(ctx).apply {
+                (LayoutInflater.from(ctx).inflate(R.layout.view_player, null) as PlayerView).apply {
                     useController = false
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     setBackgroundColor(android.graphics.Color.BLACK)
-                    this.player = player
+                    player = exoPlayer
                 }
             },
             update = { playerView ->
-                playerView.player = player
+                playerViewRef.value = playerView
+                playerView.player = exoPlayer
                 playerView.resizeMode = when (aspectMode) {
                     AspectMode.Fit -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                     AspectMode.Fill -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                     AspectMode.Zoom -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 }
+                playerView.styleEmbeddedSubtitles(subtitleSize)
+                playerView.keepScreenOn = isPlaying || buffering
             },
             onReset = { playerView -> playerView.player = null }
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    controlsVisible = !controlsVisible
-                }
-        )
+        if (!PlayerPip.inPip) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(locked, panelOpen, exoPlayer) {
+                        if (locked || panelOpen) return@pointerInput
+                        var axis = DragAxis.NONE
+                        var accumulatedX = 0f
+                        var accumulatedY = 0f
+                        var startPosition = 0L
+                        var startBrightness = 0f
+                        var startVolume = 0f
+                        var startX = 0f
+                        var targetPosition = 0L
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                axis = DragAxis.NONE
+                                accumulatedX = 0f
+                                accumulatedY = 0f
+                                startX = offset.x
+                                startPosition = exoPlayer.currentPosition
+                                startBrightness = brightness
+                                startVolume = volumeLevel
+                                targetPosition = startPosition
+                            },
+                            onDragEnd = {
+                                if (axis == DragAxis.SEEK) {
+                                    seekTo(targetPosition)
+                                }
+                                scrubbing = false
+                                axis = DragAxis.NONE
+                                levelOverlay = null
+                                seekPreview = null
+                            },
+                            onDragCancel = {
+                                scrubbing = false
+                                axis = DragAxis.NONE
+                                levelOverlay = null
+                                seekPreview = null
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                accumulatedX += dragAmount.x
+                                accumulatedY += dragAmount.y
+                                if (axis == DragAxis.NONE) {
+                                    val threshold = 14.dp.toPx()
+                                    if (abs(accumulatedX) > threshold ||
+                                        abs(accumulatedY) > threshold
+                                    ) {
+                                        axis = if (abs(accumulatedX) > abs(accumulatedY)) {
+                                            DragAxis.SEEK
+                                        } else if (startX < size.width / 2f) {
+                                            DragAxis.BRIGHTNESS
+                                        } else {
+                                            DragAxis.VOLUME
+                                        }
+                                    }
+                                }
+                                when (axis) {
+                                    DragAxis.SEEK -> {
+                                        val delta = (accumulatedX / size.width * SEEK_SWIPE_MS).toLong()
+                                        val duration = exoPlayer.duration.coerceAtLeast(0L)
+                                        targetPosition = (startPosition + delta).coerceIn(
+                                            0L,
+                                            if (duration > 0L) duration else Long.MAX_VALUE
+                                        )
+                                        scrubbing = true
+                                        scrubPosition = targetPosition
+                                        seekPreview = SeekPreview(
+                                            targetPosition,
+                                            targetPosition - startPosition
+                                        )
+                                        controlsVisible = true
+                                    }
+                                    DragAxis.BRIGHTNESS -> {
+                                        setBrightness(startBrightness - accumulatedY / size.height)
+                                        levelOverlay = LevelOverlay(
+                                            LevelKind.BRIGHTNESS,
+                                            brightness
+                                        )
+                                    }
+                                    DragAxis.VOLUME -> {
+                                        val value = (startVolume - accumulatedY / size.height)
+                                            .coerceIn(0f, 1f)
+                                        setVolume(value)
+                                        levelOverlay = LevelOverlay(LevelKind.VOLUME, value)
+                                    }
+                                    DragAxis.NONE -> Unit
+                                }
+                            }
+                        )
+                    }
+                    .pointerInput(locked, panelOpen) {
+                        if (locked || panelOpen) return@pointerInput
+                        detectTapGestures(
+                            onTap = {
+                                controlsVisible = !controlsVisible
+                            },
+                            onDoubleTap = { offset ->
+                                val forward = offset.x > size.width / 2f
+                                seekTo(
+                                    exoPlayer.currentPosition +
+                                        if (forward) SEEK_STEP_MS else -SEEK_STEP_MS
+                                )
+                                showBanner(
+                                    if (forward) R.drawable.ic_forward_10 else R.drawable.ic_replay_10,
+                                    if (forward) {
+                                        context.getString(R.string.player_seek_forward, 10)
+                                    } else {
+                                        context.getString(R.string.player_seek_backward, 10)
+                                    },
+                                    formatTime(positionMs)
+                                )
+                            }
+                        )
+                    }
+            )
 
-        if (controlsVisible) {
-            PlayerTopBar(
-                title = bigTitle,
-                subtitle = subtitle,
-                quality = quality,
-                onBack = onBack
-            )
-            PlayerCenterControls(
-                isPlaying = isPlaying,
-                onRewind = {
-                    player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
-                },
-                onPlayPause = {
-                    if (player.isPlaying) player.pause() else player.play()
-                },
-                onForward = {
-                    val duration = player.duration
-                    val target = player.currentPosition + 10_000L
-                    player.seekTo(
-                        if (duration > 0L) target.coerceAtMost(duration) else target
+            if (buffering && !ended) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = Color.White
+                )
+            }
+
+            banner?.let { current ->
+                PlayerBannerView(
+                    banner = current,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 88.dp)
+                )
+            }
+
+            levelOverlay?.let { overlay ->
+                LevelOverlayView(
+                    overlay = overlay,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 88.dp)
+                )
+            }
+
+            seekPreview?.let { preview ->
+                SeekPreviewView(
+                    preview = preview,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
+
+            if (locked) {
+                UnlockCapsule(
+                    hint = lockedHint,
+                    description = unlockLabel,
+                    onUnlock = {
+                        locked = false
+                        controlsVisible = true
+                        showBanner(R.drawable.ic_lock_open, unlockLabel)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 18.dp)
+                )
+            } else {
+                if (controlsVisible) {
+                    PlayerTopBar(
+                        title = playerTitle,
+                        episodeLabel = if (episodeNumber > 0) {
+                            stringResource(R.string.player_episode, episodeNumber)
+                        } else {
+                            null
+                        },
+                        quality = quality,
+                        sleepRemainingMs = sleepRemainingMs,
+                        pipSupported = pipSupported,
+                        screenshotSaving = screenshotSaving,
+                        onBack = ::leave,
+                        onToggleLock = {
+                            locked = true
+                            controlsVisible = false
+                            panelOpen = false
+                        },
+                        onScreenshot = ::takeScreenshot,
+                        onPip = ::enterPip,
+                        onOpenSettings = {
+                            panelTab = PlayerTab.Settings
+                            panelOpen = true
+                        },
+                        modifier = Modifier.align(Alignment.TopCenter)
                     )
-                },
-                modifier = Modifier.align(Alignment.Center)
-            )
-            PlayerBottomBar(
-                positionMs = positionMs,
-                durationMs = durationMs,
-                speed = speed,
-                aspectMode = aspectMode,
-                immersive = immersive,
-                tracks = tracks,
-                onScrub = { value ->
-                    scrubbing = true
-                    positionMs = value
-                },
-                onScrubFinished = {
-                    player.seekTo(positionMs)
-                    scrubbing = false
-                },
-                onSpeedChange = { value ->
-                    speed = value
-                    player.setPlaybackSpeed(value)
-                },
-                onAspectChange = { mode -> aspectMode = mode },
-                onToggleImmersive = {
-                    immersive = !immersive
-                    activity?.let { setSystemBarsHidden(it, immersive) }
-                },
-                onSelectAudio = { option ->
-                    player.trackSelectionParameters = player.trackSelectionParameters
-                        .buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
-                        .setOverrideForType(
-                            TrackSelectionOverride(option.group.mediaTrackGroup, option.index)
+
+                    if (ended) {
+                        EndedOverlay(
+                            title = endedLabel,
+                            replayLabel = replayLabel,
+                            onReplay = {
+                                ended = false
+                                seekTo(0L)
+                                exoPlayer.play()
+                            },
+                            modifier = Modifier.align(Alignment.Center)
                         )
-                        .build()
-                },
-                onSelectText = { option ->
-                    player.trackSelectionParameters = player.trackSelectionParameters
-                        .buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                        .setOverrideForType(
-                            TrackSelectionOverride(option.group.mediaTrackGroup, option.index)
+                    } else {
+                        PlayerCenterControls(
+                            isPlaying = isPlaying,
+                            onRewind = {
+                                seekTo(exoPlayer.currentPosition - SEEK_STEP_MS)
+                            },
+                            onPlayPause = {
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            },
+                            onForward = {
+                                seekTo(exoPlayer.currentPosition + SEEK_STEP_MS)
+                            },
+                            modifier = Modifier.align(Alignment.Center)
                         )
-                        .build()
-                },
-                onDisableText = {
-                    player.trackSelectionParameters = player.trackSelectionParameters
-                        .buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                        .build()
-                },
-                onEnableText = {
-                    player.trackSelectionParameters = player.trackSelectionParameters
-                        .buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                        .build()
-                },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+                    }
+
+                    PlayerBottomBar(
+                        positionMs = displayPosition,
+                        durationMs = durationMs,
+                        bufferedMs = bufferedMs,
+                        speed = speed,
+                        aspectMode = aspectMode,
+                        selectedTextLabel = selectedTextLabel,
+                        selectedAudioLabel = selectedAudioLabel,
+                        onScrub = { value ->
+                            scrubbing = true
+                            scrubPosition = value.toLong()
+                        },
+                        onScrubFinished = {
+                            exoPlayer.seekTo(scrubPosition)
+                            scrubbing = false
+                        },
+                        onOpenSpeed = {
+                            panelTab = PlayerTab.Settings
+                            panelOpen = true
+                        },
+                        onOpenSubtitles = {
+                            panelTab = PlayerTab.Subtitle
+                            panelOpen = true
+                        },
+                        onOpenAudio = {
+                            panelTab = PlayerTab.Audio
+                            panelOpen = true
+                        },
+                        onCycleAspect = {
+                            val next = AspectMode.entries[
+                                (aspectMode.ordinal + 1) % AspectMode.entries.size
+                            ]
+                            aspectMode = next
+                            showBanner(
+                                R.drawable.ic_aspect_ratio,
+                                context.getString(R.string.player_aspect_ratio),
+                                context.getString(
+                                    R.string.player_ratio_changed,
+                                    context.getString(next.labelRes())
+                                )
+                            )
+                        },
+                        onOpenSettings = {
+                            panelTab = PlayerTab.Settings
+                            panelOpen = true
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+
+                if (panelOpen) {
+                    PlayerPanel(
+                        isLandscape = isLandscape,
+                        tab = panelTab,
+                        onTabChange = { panelTab = it },
+                        onClose = { panelOpen = false },
+                        tracks = tracks,
+                        trackFallback = trackFallback,
+                        offLabel = offLabel,
+                        autoLabel = autoLabel,
+                        subtitlesEnabled = subtitlesEnabled,
+                        selectedTextOption = selectedTextOption,
+                        selectedAudioOption = selectedAudioOption,
+                        subtitleSize = subtitleSize,
+                        speed = speed,
+                        aspectMode = aspectMode,
+                        sleepMinutes = sleepMinutes,
+                        sleepRemainingMs = sleepRemainingMs,
+                        pipSupported = pipSupported,
+                        onSelectText = { option ->
+                            selectedTextOption = option
+                            subtitlesEnabled = true
+                            if (option == null) {
+                                exoPlayer.trackSelectionParameters =
+                                    exoPlayer.trackSelectionParameters.buildUpon()
+                                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                        .build()
+                            } else {
+                                exoPlayer.trackSelectionParameters =
+                                    exoPlayer.trackSelectionParameters.buildUpon()
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                        .setOverrideForType(
+                                            TrackSelectionOverride(
+                                                option.group.mediaTrackGroup,
+                                                option.index
+                                            )
+                                        )
+                                        .build()
+                            }
+                        },
+                        onDisableText = {
+                            subtitlesEnabled = false
+                            selectedTextOption = null
+                            exoPlayer.trackSelectionParameters =
+                                exoPlayer.trackSelectionParameters.buildUpon()
+                                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                    .build()
+                        },
+                        onSelectAudio = { option ->
+                            selectedAudioOption = option
+                            exoPlayer.trackSelectionParameters = if (option == null) {
+                                exoPlayer.trackSelectionParameters.buildUpon()
+                                    .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                                    .build()
+                            } else {
+                                exoPlayer.trackSelectionParameters.buildUpon()
+                                    .setOverrideForType(
+                                        TrackSelectionOverride(option.group, option.index)
+                                    )
+                                    .build()
+                            }
+                        },
+                        onSubtitleSize = { subtitleSize = it },
+                        onSpeed = { value ->
+                            speed = value
+                            exoPlayer.setPlaybackSpeed(value)
+                            showBanner(
+                                R.drawable.ic_speed,
+                                context.getString(R.string.player_speed_label),
+                                context.getString(
+                                    R.string.player_speed_changed,
+                                    speedLabel(value)
+                                )
+                            )
+                        },
+                        onAspect = { mode ->
+                            aspectMode = mode
+                            showBanner(
+                                R.drawable.ic_aspect_ratio,
+                                context.getString(R.string.player_aspect_ratio),
+                                context.getString(
+                                    R.string.player_ratio_changed,
+                                    context.getString(mode.labelRes())
+                                )
+                            )
+                        },
+                        onSleep = ::setSleep,
+                        onScreenshot = ::takeScreenshot,
+                        onPip = ::enterPip,
+                        onLock = {
+                            locked = true
+                            controlsVisible = false
+                            panelOpen = false
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -483,19 +1096,27 @@ private fun PlayerContent(
 @Composable
 private fun PlayerTopBar(
     title: String,
-    subtitle: String?,
+    episodeLabel: String?,
     quality: String,
-    onBack: () -> Unit
+    sleepRemainingMs: Long,
+    pipSupported: Boolean,
+    screenshotSaving: Boolean,
+    onBack: () -> Unit,
+    onToggleLock: () -> Unit,
+    onScreenshot: () -> Unit,
+    onPip: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xD9000000), Color(0x66000000), Color.Transparent)
+                    listOf(Color(0xE6000000), Color(0x88000000), Color.Transparent)
                 )
             )
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack) {
@@ -509,18 +1130,33 @@ private fun PlayerTopBar(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (episodeLabel != null) {
+                    Text(
+                        text = episodeLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.76f),
+                        maxLines = 1
+                    )
+                }
+                if (sleepRemainingMs > 0L) {
+                    Text(
+                        text = stringResource(
+                            R.string.player_sleep_remaining,
+                            formatTime(sleepRemainingMs)
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
         if (quality.isNotBlank()) {
@@ -531,12 +1167,60 @@ private fun PlayerTopBar(
             ) {
                 Text(
                     text = quality,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
             }
+            Spacer(Modifier.width(4.dp))
         }
+        PlayerIconButton(
+            iconRes = R.drawable.ic_lock,
+            description = stringResource(R.string.player_lock),
+            onClick = onToggleLock
+        )
+        PlayerIconButton(
+            iconRes = R.drawable.ic_screenshot,
+            description = stringResource(R.string.player_screenshot),
+            enabled = !screenshotSaving,
+            onClick = onScreenshot
+        )
+        if (pipSupported) {
+            PlayerIconButton(
+                iconRes = R.drawable.ic_pip,
+                description = stringResource(R.string.player_pip),
+                onClick = onPip
+            )
+        }
+        PlayerIconButton(
+            iconRes = R.drawable.ic_settings,
+            description = stringResource(R.string.player_settings),
+            onClick = onOpenSettings
+        )
+    }
+}
+
+@Composable
+private fun PlayerIconButton(
+    iconRes: Int,
+    description: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .size(40.dp)
+            .background(Color.Black.copy(alpha = 0.26f), CircleShape)
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = description,
+            tint = Color.White.copy(alpha = if (enabled) 0.94f else 0.4f),
+            modifier = Modifier.size(21.dp)
+        )
     }
 }
 
@@ -550,34 +1234,34 @@ private fun PlayerCenterControls(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(30.dp),
+        horizontalArrangement = Arrangement.spacedBy(34.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CenterCircleButton(
+        CircleControl(
             iconRes = R.drawable.ic_replay_10,
             description = stringResource(R.string.player_rewind),
-            size = 54,
+            size = 56,
             onClick = onRewind
         )
-        CenterCircleButton(
+        CircleControl(
             iconRes = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
             description = stringResource(
                 if (isPlaying) R.string.player_pause else R.string.player_play
             ),
-            size = 72,
+            size = 76,
             onClick = onPlayPause
         )
-        CenterCircleButton(
+        CircleControl(
             iconRes = R.drawable.ic_forward_10,
             description = stringResource(R.string.player_forward),
-            size = 54,
+            size = 56,
             onClick = onForward
         )
     }
 }
 
 @Composable
-private fun CenterCircleButton(
+private fun CircleControl(
     iconRes: Int,
     description: String,
     size: Int,
@@ -602,41 +1286,64 @@ private fun CenterCircleButton(
 }
 
 @Composable
+private fun EndedOverlay(
+    title: String,
+    replayLabel: String,
+    onReplay: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White
+        )
+        CircleControl(
+            iconRes = R.drawable.ic_refresh,
+            description = replayLabel,
+            size = 76,
+            onClick = onReplay
+        )
+        Text(
+            text = replayLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White.copy(alpha = 0.78f)
+        )
+    }
+}
+
+@Composable
 private fun PlayerBottomBar(
     positionMs: Long,
     durationMs: Long,
+    bufferedMs: Long,
     speed: Float,
     aspectMode: AspectMode,
-    immersive: Boolean,
-    tracks: Tracks?,
-    onScrub: (Long) -> Unit,
+    selectedTextLabel: String,
+    selectedAudioLabel: String,
+    onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
-    onSpeedChange: (Float) -> Unit,
-    onAspectChange: (AspectMode) -> Unit,
-    onToggleImmersive: () -> Unit,
-    onSelectAudio: (TrackOption) -> Unit,
-    onSelectText: (TrackOption) -> Unit,
-    onDisableText: () -> Unit,
-    onEnableText: () -> Unit,
+    onOpenSpeed: () -> Unit,
+    onOpenSubtitles: () -> Unit,
+    onOpenAudio: () -> Unit,
+    onCycleAspect: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val trackFallback = stringResource(R.string.player_track_fallback)
-    val audioOptions = remember(tracks, trackFallback) {
-        tracks.trackOptions(C.TRACK_TYPE_AUDIO, trackFallback)
-    }
-    val textOptions = remember(tracks, trackFallback) {
-        tracks.trackOptions(C.TRACK_TYPE_TEXT, trackFallback)
-    }
-
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0x99000000), Color(0xF2000000))
+                    listOf(Color.Transparent, Color(0xAA000000), Color(0xF2000000))
                 )
             )
-            .padding(horizontal = 18.dp, vertical = 10.dp)
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -651,182 +1358,616 @@ private fun PlayerBottomBar(
             Text(
                 text = formatTime(durationMs),
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.8f)
+                color = Color.White.copy(alpha = 0.72f)
             )
         }
-        Slider(
-            value = positionMs.coerceIn(0L, durationMs.coerceAtLeast(1L)).toFloat(),
-            onValueChange = { onScrub(it.toLong()) },
-            onValueChangeFinished = onScrubFinished,
-            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-            )
+        PlayerScrubber(
+            value = positionMs.toFloat(),
+            duration = durationMs.toFloat(),
+            buffered = bufferedMs.toFloat(),
+            onScrub = onScrub,
+            onScrubFinished = onScrubFinished,
+            enabled = durationMs > 0L,
+            contentDescription = stringResource(R.string.player_seek_position),
+            activeColor = MaterialTheme.colorScheme.primary,
+            thumbColor = Color.White
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Top
         ) {
-            PlayerControlItem(
+            QuickAction(
                 iconRes = R.drawable.ic_speed,
                 label = stringResource(R.string.player_speed_label),
                 value = speedLabel(speed),
-                modifier = Modifier.weight(1f)
-            ) { dismiss ->
-                SPEEDS.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_speed_value, speedLabel(option))) },
-                        onClick = {
-                            onSpeedChange(option)
-                            dismiss()
-                        }
-                    )
-                }
-            }
-            PlayerControlItem(
+                onClick = onOpenSpeed
+            )
+            QuickAction(
                 iconRes = R.drawable.ic_subtitles,
                 label = stringResource(R.string.player_subtitle_label),
-                value = tracks.selectedTextLabel(
-                    emptyFallback = stringResource(R.string.player_track_off),
-                    trackFallback = trackFallback
-                ),
-                enabled = tracks != null,
-                modifier = Modifier.weight(1f)
-            ) { dismiss ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_track_off)) },
-                    onClick = {
-                        onDisableText()
-                        dismiss()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_track_auto)) },
-                    onClick = {
-                        onEnableText()
-                        dismiss()
-                    }
-                )
-                textOptions.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.label) },
-                        onClick = {
-                            onSelectText(option)
-                            dismiss()
-                        }
-                    )
-                }
-            }
-            PlayerControlItem(
+                value = selectedTextLabel,
+                onClick = onOpenSubtitles
+            )
+            QuickAction(
                 iconRes = R.drawable.ic_audio,
                 label = stringResource(R.string.player_audio_label),
-                value = tracks.selectedAudioLabel(
-                    emptyFallback = stringResource(R.string.player_track_auto),
-                    trackFallback = trackFallback
-                ),
-                enabled = audioOptions.isNotEmpty(),
-                modifier = Modifier.weight(1f)
-            ) { dismiss ->
-                audioOptions.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.label) },
-                        onClick = {
-                            onSelectAudio(option)
-                            dismiss()
-                        }
-                    )
-                }
-            }
-            PlayerControlItem(
+                value = selectedAudioLabel,
+                onClick = onOpenAudio
+            )
+            QuickAction(
                 iconRes = R.drawable.ic_aspect_ratio,
                 label = stringResource(R.string.player_aspect_ratio),
                 value = stringResource(aspectMode.labelRes()),
-                modifier = Modifier.weight(1f)
-            ) { dismiss ->
-                AspectMode.entries.forEach { mode ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(mode.labelRes())) },
-                        onClick = {
-                            onAspectChange(mode)
-                            dismiss()
-                        }
-                    )
-                }
-            }
-            PlayerControlItem(
-                iconRes = if (immersive) {
-                    R.drawable.ic_fullscreen_exit
-                } else {
-                    R.drawable.ic_fullscreen
-                },
-                label = stringResource(R.string.player_fullscreen),
+                onClick = onCycleAspect
+            )
+            QuickAction(
+                iconRes = R.drawable.ic_settings,
+                label = stringResource(R.string.player_settings),
                 value = null,
-                modifier = Modifier.weight(1f),
-                action = onToggleImmersive
+                onClick = onOpenSettings
             )
         }
     }
 }
 
 @Composable
-private fun PlayerControlItem(
+private fun RowScope.QuickAction(
     iconRes: Int,
     label: String,
     value: String?,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    action: (() -> Unit)? = null,
-    content: @Composable (dismiss: () -> Unit) -> Unit = {}
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = Color.White.copy(alpha = 0.94f)
+        )
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            color = Color.White.copy(alpha = 0.94f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (value != null) {
+            Text(
+                text = value,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
 
-    Box(modifier = modifier) {
-        Column(
-            modifier = Modifier
+@Composable
+private fun PlayerPanel(
+    isLandscape: Boolean,
+    tab: PlayerTab,
+    onTabChange: (PlayerTab) -> Unit,
+    onClose: () -> Unit,
+    tracks: Tracks?,
+    trackFallback: String,
+    offLabel: String,
+    autoLabel: String,
+    subtitlesEnabled: Boolean,
+    selectedTextOption: TrackOption?,
+    selectedAudioOption: TrackOption?,
+    subtitleSize: Float,
+    speed: Float,
+    aspectMode: AspectMode,
+    sleepMinutes: Int,
+    sleepRemainingMs: Long,
+    pipSupported: Boolean,
+    onSelectText: (TrackOption?) -> Unit,
+    onDisableText: () -> Unit,
+    onSelectAudio: (TrackOption?) -> Unit,
+    onSubtitleSize: (Float) -> Unit,
+    onSpeed: (Float) -> Unit,
+    onAspect: (AspectMode) -> Unit,
+    onSleep: (Int) -> Unit,
+    onScreenshot: () -> Unit,
+    onPip: () -> Unit,
+    onLock: () -> Unit
+) {
+    val textOptions = remember(tracks, trackFallback) {
+        tracks.trackOptions(C.TRACK_TYPE_TEXT, trackFallback)
+    }
+    val audioOptions = remember(tracks, trackFallback) {
+        tracks.trackOptions(C.TRACK_TYPE_AUDIO, trackFallback)
+    }
+    val shape = if (isLandscape) {
+        RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
+    } else {
+        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        val panelModifier = if (isLandscape) {
+            Modifier
+                .fillMaxHeight()
+                .width(342.dp)
+                .align(Alignment.CenterEnd)
+        } else {
+            Modifier
                 .fillMaxWidth()
-                .clickable(enabled = enabled) {
-                    if (action != null) action() else expanded = true
+                .fillMaxHeight(0.68f)
+                .align(Alignment.BottomCenter)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.48f))
+                .clickable(onClick = onClose)
+        )
+        Surface(
+            modifier = panelModifier,
+            shape = shape,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.player_settings),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.player_close_panel)
+                        )
+                    }
                 }
-                .padding(vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PlayerTab.entries.forEach { item ->
+                        FilterChip(
+                            selected = item == tab,
+                            onClick = { onTabChange(item) },
+                            label = { Text(stringResource(item.labelRes())) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (tab) {
+                        PlayerTab.Subtitle -> {
+                            Text(
+                                text = stringResource(R.string.player_panel_subtitle),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TrackChoiceRow(
+                                label = offLabel,
+                                selected = !subtitlesEnabled,
+                                onClick = onDisableText
+                            )
+                            TrackChoiceRow(
+                                label = autoLabel,
+                                selected = subtitlesEnabled && selectedTextOption == null,
+                                onClick = { onSelectText(null) }
+                            )
+                            if (textOptions.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.player_subtitle_none),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            textOptions.forEach { option ->
+                                TrackChoiceRow(
+                                    label = option.label,
+                                    selected = subtitlesEnabled &&
+                                        option.sameAs(selectedTextOption),
+                                    onClick = { onSelectText(option) }
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.player_subtitle_size),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SUBTITLE_SIZES.forEach { factor ->
+                                    FilterChip(
+                                        selected = subtitleSize == factor,
+                                        onClick = { onSubtitleSize(factor) },
+                                        label = {
+                                            Text(
+                                                stringResource(
+                                                    when (factor) {
+                                                        0.85f -> R.string.player_subtitle_size_small
+                                                        1.3f -> R.string.player_subtitle_size_large
+                                                        else -> R.string.player_subtitle_size_normal
+                                                    }
+                                                )
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                            PanelNote(stringResource(R.string.player_panel_note))
+                        }
+                        PlayerTab.Audio -> {
+                            Text(
+                                text = stringResource(R.string.player_panel_audio),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TrackChoiceRow(
+                                label = autoLabel,
+                                selected = selectedAudioOption == null,
+                                onClick = { onSelectAudio(null) }
+                            )
+                            if (audioOptions.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.player_audio_none),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            audioOptions.forEach { option ->
+                                TrackChoiceRow(
+                                    label = option.label,
+                                    selected = option.sameAs(selectedAudioOption),
+                                    onClick = { onSelectAudio(option) }
+                                )
+                            }
+                            PanelNote(stringResource(R.string.player_panel_note))
+                        }
+                        PlayerTab.Settings -> {
+                            Text(
+                                text = stringResource(R.string.player_panel_settings),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = stringResource(R.string.player_speed_label),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SPEEDS.forEach { option ->
+                                    FilterChip(
+                                        selected = speed == option,
+                                        onClick = { onSpeed(option) },
+                                        label = { Text(stringResource(R.string.player_speed_value, speedLabel(option))) }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.player_aspect_ratio),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AspectMode.entries.forEach { option ->
+                                    FilterChip(
+                                        selected = aspectMode == option,
+                                        onClick = { onAspect(option) },
+                                        label = { Text(stringResource(option.labelRes())) }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.player_sleep_timer),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                SLEEP_PRESETS.forEach { minutes ->
+                                    FilterChip(
+                                        selected = sleepMinutes == minutes,
+                                        onClick = { onSleep(minutes) },
+                                        label = {
+                                            Text(
+                                                if (minutes == 0) {
+                                                    stringResource(R.string.player_sleep_off)
+                                                } else {
+                                                    stringResource(R.string.player_sleep_value, minutes)
+                                                }
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                            if (sleepRemainingMs > 0L) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.player_sleep_remaining,
+                                        formatTime(sleepRemainingMs)
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.player_panel_actions),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            SettingsActionRow(
+                                iconRes = R.drawable.ic_screenshot,
+                                label = stringResource(R.string.player_screenshot),
+                                onClick = onScreenshot
+                            )
+                            if (pipSupported) {
+                                SettingsActionRow(
+                                    iconRes = R.drawable.ic_pip,
+                                    label = stringResource(R.string.player_pip),
+                                    onClick = onPip
+                                )
+                            }
+                            SettingsActionRow(
+                                iconRes = R.drawable.ic_lock,
+                                label = stringResource(R.string.player_lock),
+                                onClick = onLock
+                            )
+                            PanelNote(stringResource(R.string.player_panel_note))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackChoiceRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun PanelNote(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.padding(top = 6.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun PlayerBannerView(
+    banner: PlayerBanner,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.Black.copy(alpha = 0.78f),
+        contentColor = Color.White
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(banner.iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = banner.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                banner.message?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.72f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LevelOverlayView(
+    overlay: LevelOverlay,
+    modifier: Modifier = Modifier
+) {
+    val label = when (overlay.kind) {
+        LevelKind.BRIGHTNESS -> stringResource(R.string.player_brightness)
+        LevelKind.VOLUME -> stringResource(R.string.player_volume)
+    }
+    val iconRes = when (overlay.kind) {
+        LevelKind.BRIGHTNESS -> R.drawable.ic_brightness
+        LevelKind.VOLUME -> R.drawable.ic_volume
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.Black.copy(alpha = 0.78f),
+        contentColor = Color.White
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                modifier = Modifier.size(21.dp),
-                tint = Color.White.copy(alpha = if (enabled) 0.95f else 0.4f)
+                modifier = Modifier.size(20.dp)
             )
-            Text(
-                text = label,
-                fontSize = 10.sp,
-                color = Color.White.copy(alpha = if (enabled) 0.95f else 0.4f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (value != null) {
-                Text(
-                    text = value,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary.copy(
-                        alpha = if (enabled) 1f else 0.4f
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.width(150.dp)) {
+                Text(text = label, style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(5.dp))
+                LinearProgressIndicator(
+                    progress = { overlay.value.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.White.copy(alpha = 0.22f)
                 )
             }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = "${(overlay.value * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
         }
-        if (action == null) {
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
-                content { expanded = false }
-            }
+    }
+}
+
+@Composable
+private fun SeekPreviewView(
+    preview: SeekPreview,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.Black.copy(alpha = 0.78f),
+        contentColor = Color.White
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = formatTime(preview.targetMs),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = formatDelta(preview.deltaMs),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnlockCapsule(
+    hint: String,
+    description: String,
+    onUnlock: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onUnlock),
+        shape = RoundedCornerShape(50),
+        color = Color.Black.copy(alpha = 0.68f),
+        contentColor = Color.White
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_lock),
+                contentDescription = description,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 2
+            )
         }
     }
 }
@@ -884,6 +2025,12 @@ private fun androidx.media3.common.Format.trackLabel(
     return "$trackFallback ${index + 1}"
 }
 
+private fun PlayerTab.labelRes(): Int = when (this) {
+    PlayerTab.Subtitle -> R.string.player_panel_subtitle
+    PlayerTab.Audio -> R.string.player_panel_audio
+    PlayerTab.Settings -> R.string.player_panel_settings
+}
+
 private fun AspectMode.labelRes(): Int = when (this) {
     AspectMode.Fit -> R.string.player_aspect_fit
     AspectMode.Fill -> R.string.player_aspect_fill
@@ -903,6 +2050,11 @@ private fun formatTime(ms: Long): String {
     } else {
         String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
+}
+
+private fun formatDelta(ms: Long): String {
+    val sign = if (ms >= 0L) "+" else "-"
+    return sign + formatTime(abs(ms))
 }
 
 private fun setSystemBarsHidden(activity: Activity, hidden: Boolean) {

@@ -57,6 +57,7 @@ class BackupManager(
                             JSONObject().apply {
                                 put("animeTitle", subscription.animeTitle)
                                 put("animeUrl", subscription.animeUrl)
+                                put("posterUrl", subscription.posterUrl ?: JSONObject.NULL)
                                 put("lastEpisode", subscription.lastEpisode)
                                 put("quality", subscription.quality ?: JSONObject.NULL)
                                 put("source", subscription.source ?: JSONObject.NULL)
@@ -99,6 +100,7 @@ class BackupManager(
                 SubscriptionEntity(
                     animeTitle = animeTitle,
                     animeUrl = animeUrl,
+                    posterUrl = optionText(item, "posterUrl"),
                     lastEpisode = item.optDouble("lastEpisode", 0.0)
                         .takeIf { it.isFinite() && it >= 0.0 }
                         ?: 0.0,

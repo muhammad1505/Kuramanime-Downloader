@@ -65,7 +65,7 @@ fun HomeScreen(
     container: AppContainer,
     onNavigate: (KuramaDestination) -> Unit,
     onOpenAnime: (String) -> Unit,
-    onContinueWatching: (WatchProgressEntity) -> Unit
+    onContinueWatching: (WatchProgressEntity, String?) -> Unit
 ) {
     val viewModel: HomeViewModel = viewModel(factory = AppViewModelProvider.home(container))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -94,7 +94,7 @@ private fun HomeContent(
     onSeeHistory: () -> Unit,
     onRetryLatest: () -> Unit,
     onOpenAnime: (String) -> Unit,
-    onContinueWatching: (WatchProgressEntity) -> Unit
+    onContinueWatching: (WatchProgressEntity, String?) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -148,12 +148,13 @@ private fun HomeContent(
         item {
             val progress = state.continueWatching
             if (progress != null) {
+                val posterUrl = state.latest
+                    .firstOrNull { it.title == progress.animeTitle }
+                    ?.posterUrl
                 ContinueWatchingCard(
                     progress = progress,
-                    posterUrl = state.latest
-                        .firstOrNull { it.title == progress.animeTitle }
-                        ?.posterUrl,
-                    onClick = { onContinueWatching(progress) }
+                    posterUrl = posterUrl,
+                    onClick = { onContinueWatching(progress, posterUrl) }
                 )
             } else {
                 ContinueWatchingEmpty()
@@ -338,50 +339,55 @@ private fun SectionHeader(
 
 @Composable
 private fun AnimePosterCard(card: AnimeCard, onClick: () -> Unit) {
-    Column(
+    // Judul menyatu di dalam kartu sampul supaya tidak terpotong oleh sudut
+    // melengkung dan daftar tetap ringkas saat digulir horizontal.
+    Box(
         modifier = Modifier
-            .width(124.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(132.dp)
+            .height(196.dp)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
     ) {
+        PosterImage(
+            url = card.posterUrl,
+            contentDescription = card.title,
+            modifier = Modifier.fillMaxSize()
+        )
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(172.dp)
-                .clip(RoundedCornerShape(16.dp))
-        ) {
-            PosterImage(
-                url = card.posterUrl,
-                contentDescription = card.title,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.62f to Color.Transparent,
-                            1f to Color(0xB308040F)
-                        )
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.38f to Color.Transparent,
+                        0.72f to Color(0x6608040F),
+                        1f to Color(0xF208040F)
                     )
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = card.title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+                )
         )
-        if (card.meta.isNotBlank()) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
-                text = card.meta,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                text = card.title,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (card.meta.isNotBlank()) {
+                Text(
+                    text = card.meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

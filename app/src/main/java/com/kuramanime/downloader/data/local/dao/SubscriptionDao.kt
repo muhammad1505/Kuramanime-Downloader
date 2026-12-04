@@ -34,6 +34,9 @@ interface SubscriptionDao {
     @Query("UPDATE subscriptions SET lastEpisode = :lastEpisode, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setLastEpisode(id: Long, lastEpisode: Double, updatedAt: Long)
 
+    @Query("UPDATE subscriptions SET posterUrl = :posterUrl, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setPoster(id: Long, posterUrl: String, updatedAt: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(subscription: SubscriptionEntity): Long
 

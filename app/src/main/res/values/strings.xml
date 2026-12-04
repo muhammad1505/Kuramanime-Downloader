@@ -327,7 +327,7 @@
     <string name="settings_theme_light">Terang</string>
     <string name="settings_download_title">Unduhan</string>
     <string name="settings_folder">Folder unduhan</string>
-    <string name="settings_folder_default">Folder default aplikasi</string>
+    <string name="settings_folder_default">Download/Kuramanime</string>
     <string name="settings_folder_note">Folder dipilih melalui Storage Access Framework. Izin akses disimpan untuk unduhan berikutnya.</string>
     <string name="settings_folder_note_default">Disimpan di %1$s. Pilih folder lain agar mudah dibuka dari galeri atau pengelola berkas.</string>
     <string name="settings_folder_note_custom">Folder pilihan disimpan lewat izin Storage Access Framework.</string>

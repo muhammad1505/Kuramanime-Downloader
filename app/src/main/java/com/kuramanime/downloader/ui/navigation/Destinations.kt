@@ -13,7 +13,8 @@ import com.kuramanime.downloader.R
 data class EpisodeTarget(
     val episodeUrl: String,
     val animeTitle: String,
-    val episodeNumber: Int
+    val episodeNumber: Int,
+    val posterUrl: String? = null
 )
 
 sealed class KuramaDestination(

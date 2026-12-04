@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +48,7 @@ import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.InitialThumb
 import com.kuramanime.downloader.ui.components.LoadingScreen
+import com.kuramanime.downloader.ui.components.PosterImage
 import com.kuramanime.downloader.ui.components.StageNote
 import com.kuramanime.downloader.ui.components.labelRes
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
@@ -199,10 +201,21 @@ private fun SubscriptionCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialThumb(
-                    title = subscription.animeTitle,
-                    iconRes = R.drawable.ic_subscriptions
-                )
+                val posterUrl = subscription.posterUrl
+                if (posterUrl.isNullOrBlank()) {
+                    InitialThumb(
+                        title = subscription.animeTitle,
+                        iconRes = R.drawable.ic_subscriptions
+                    )
+                } else {
+                    PosterImage(
+                        url = posterUrl,
+                        contentDescription = subscription.animeTitle,
+                        modifier = Modifier
+                            .size(width = 58.dp, height = 74.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

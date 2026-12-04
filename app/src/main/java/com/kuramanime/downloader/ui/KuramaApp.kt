@@ -132,7 +132,12 @@ fun KuramaApp(
             popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
             launchSingleTop = true
         }
-        openEpisode(target.episodeUrl, target.animeTitle, target.episodeNumber)
+        openEpisode(
+            target.episodeUrl,
+            target.animeTitle,
+            target.episodeNumber,
+            target.posterUrl
+        )
         onPendingEpisodeHandled()
     }
 
@@ -262,11 +267,12 @@ fun KuramaApp(
                     container = container,
                     onNavigate = { navigate(it) },
                     onOpenAnime = { animeUrl -> openAnime(animeUrl) },
-                    onContinueWatching = { progress ->
+                    onContinueWatching = { progress, posterUrl ->
                         openEpisode(
                             episodeUrl = progress.videoUri,
                             animeTitle = progress.animeTitle,
-                            episodeNumber = progress.episode?.toInt() ?: 0
+                            episodeNumber = progress.episode?.toInt() ?: 0,
+                            posterUrl = posterUrl
                         )
                     }
                 )

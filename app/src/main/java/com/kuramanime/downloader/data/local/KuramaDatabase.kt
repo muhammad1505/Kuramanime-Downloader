@@ -29,7 +29,7 @@ import com.kuramanime.downloader.data.local.entity.WatchProgressEntity
         HistoryEntity::class,
         WatchProgressEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -71,13 +71,24 @@ abstract class KuramaDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Versi 4 menyimpan URL poster pada langganan. Langganan lama tetap
+         * valid dengan nilai NULL; poster akan diisi saat pengecekan episode
+         * berikutnya atau saat anime dibuka kembali.
+         */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN posterUrl TEXT")
+            }
+        }
+
         fun create(context: Context): KuramaDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 KuramaDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

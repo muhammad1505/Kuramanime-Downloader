@@ -198,8 +198,16 @@ class MediaResolver(
     }
 
     private fun resolveDropbox(url: String): ResolvedMedia {
-        val separator = if (url.contains('?')) "&" else "?"
-        return ResolvedMedia("$url${separator}dl=1")
+        // Dropbox mengirim halaman preview bila dl=0; ganti parameternya bila
+        // sudah ada, bukan menambahkan dl=1 di belakang dl=0.
+        val withoutMode = url
+            .replace("?dl=0", "?dl=1")
+            .replace("&dl=0", "&dl=1")
+        if (withoutMode.contains("dl=1")) {
+            return ResolvedMedia(withoutMode)
+        }
+        val separator = if (withoutMode.contains('?')) "&" else "?"
+        return ResolvedMedia("$withoutMode${separator}dl=1")
     }
 
     /**

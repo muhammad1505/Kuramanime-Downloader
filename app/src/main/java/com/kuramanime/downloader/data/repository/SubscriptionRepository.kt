@@ -19,7 +19,8 @@ class SubscriptionRepository(private val subscriptionDao: SubscriptionDao) {
     suspend fun toggle(
         animeTitle: String,
         animeUrl: String,
-        lastEpisode: Double
+        lastEpisode: Double,
+        posterUrl: String? = null
     ): Boolean {
         val existing = subscriptionDao.observeByUrl(animeUrl).first()
         if (existing != null) {
@@ -30,6 +31,7 @@ class SubscriptionRepository(private val subscriptionDao: SubscriptionDao) {
             SubscriptionEntity(
                 animeTitle = animeTitle,
                 animeUrl = animeUrl,
+                posterUrl = posterUrl,
                 lastEpisode = lastEpisode
             )
         )
@@ -55,6 +57,14 @@ class SubscriptionRepository(private val subscriptionDao: SubscriptionDao) {
 
     suspend fun setLastEpisode(id: Long, lastEpisode: Double) {
         subscriptionDao.setLastEpisode(id, lastEpisode, System.currentTimeMillis())
+    }
+
+    /** Melengkapi poster langganan lama saat detail anime berhasil dimuat. */
+    suspend fun setPoster(id: Long, posterUrl: String?) {
+        if (posterUrl.isNullOrBlank()) {
+            return
+        }
+        subscriptionDao.setPoster(id, posterUrl, System.currentTimeMillis())
     }
 
     suspend fun delete(id: Long) {

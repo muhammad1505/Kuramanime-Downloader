@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +41,7 @@ import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.InitialThumb
 import com.kuramanime.downloader.ui.components.LoadingScreen
+import com.kuramanime.downloader.ui.components.PosterImage
 import com.kuramanime.downloader.ui.components.StageNote
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 import com.kuramanime.downloader.util.formatEpisode
@@ -133,10 +135,21 @@ private fun FailedCard(download: DownloadEntity, onDelete: () -> Unit) {
             modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            InitialThumb(
-                title = download.animeTitle,
-                iconRes = R.drawable.ic_failed
-            )
+            val posterUrl = download.posterUrl
+            if (posterUrl.isNullOrBlank()) {
+                InitialThumb(
+                    title = download.animeTitle,
+                    iconRes = R.drawable.ic_failed
+                )
+            } else {
+                PosterImage(
+                    url = posterUrl,
+                    contentDescription = download.animeTitle,
+                    modifier = Modifier
+                        .size(width = 58.dp, height = 74.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),

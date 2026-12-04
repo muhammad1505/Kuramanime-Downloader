@@ -34,6 +34,11 @@ class DownloadRepository(
         downloadDao.observeByStatus(DownloadStatus.FAILED)
 
     suspend fun enqueue(request: DownloadRequest): Long {
+        // Baris dari versi lama belum menyimpan sampul. Saat anime yang sama
+        // diunduh lagi, lengkapi semua barisnya supaya daftar tidak belang.
+        request.posterUrl?.takeIf { it.isNotBlank() }?.let { poster ->
+            downloadDao.fillPosterByTitle(request.animeTitle, poster)
+        }
         val existing = downloadDao.findActiveByUrl(request.url, ACTIVE_STATUSES)
         if (existing != null) {
             if (existing.status == DownloadStatus.PAUSED) {

@@ -20,6 +20,7 @@ import com.kuramanime.downloader.data.repository.SubscriptionRepository
 import com.kuramanime.downloader.data.repository.WatchProgressRepository
 import com.kuramanime.downloader.downloader.DownloadEngine
 import com.kuramanime.downloader.downloader.SubscriptionNotifications
+import java.util.concurrent.TimeUnit
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -29,6 +30,17 @@ class AppContainer(context: Context) {
     val settingsRepository = SettingsRepository(appContext)
     val playbackPositions = PlaybackPositionStore(appContext)
     val httpClient = KuramaHttpClient(logger = logger)
+    /**
+     * Transfer berkas besar tidak boleh memakai `callTimeout` 60 detik milik
+     * klien halaman: unduhan 100 MB+ akan selalu diputus tepat satu menit.
+     * Timeout di sini hanya untuk koneksi dan jeda antar-baca.
+     */
+    private val downloadClient = httpClient.client.newBuilder()
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.MINUTES)
+        .writeTimeout(5, TimeUnit.MINUTES)
+        .build()
     val episodeLinkLoader = EpisodeLinkLoader(httpClient)
     val mediaResolver = MediaResolver(httpClient.client, logger)
     val animeRepository = AnimeRepository(
@@ -39,7 +51,7 @@ class AppContainer(context: Context) {
     )
     val downloadEngine = DownloadEngine(
         context = appContext,
-        client = httpClient.client,
+        client = downloadClient,
         downloadDao = database.downloadDao(),
         historyDao = database.historyDao(),
         settingsRepository = settingsRepository,

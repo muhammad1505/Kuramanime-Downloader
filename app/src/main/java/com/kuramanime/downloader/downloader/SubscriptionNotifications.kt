@@ -25,6 +25,7 @@ data class SubscriptionUpdate(
     val animeUrl: String,
     val newEpisodeCount: Int,
     val newestEpisode: AnimeEpisode,
+    val posterUrl: String? = null,
     val queued: Int = 0
 )
 
@@ -109,6 +110,7 @@ class SubscriptionNotifications(private val context: Context) {
             putExtra(MainActivity.EXTRA_EPISODE_URL, update.newestEpisode.url)
             putExtra(MainActivity.EXTRA_EPISODE_TITLE, update.animeTitle)
             putExtra(MainActivity.EXTRA_EPISODE_NUMBER, update.newestEpisode.number)
+            putExtra(MainActivity.EXTRA_EPISODE_POSTER, update.posterUrl)
         }
 
     private fun canPost(): Boolean {

@@ -35,6 +35,8 @@ private const val SPLASH_DURATION_MS = 1_100L
 class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val storagePermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     /** Episode dari notifikasi yang belum dibuka; dibersihkan setelah dipakai. */
     private val pendingEpisode = mutableStateOf<EpisodeTarget?>(null)
@@ -43,6 +45,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermission()
+        requestLegacyStoragePermission()
         pendingEpisode.value = intent.episodeTarget()
 
         val container = (application as KuramaApplication).container
@@ -113,10 +116,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Android 8–9 masih menulis ke folder publik `Download/Kuramanime`, jadi
+     * izin tulis lama perlu diminta saat aplikasi dibuka. Android 10 ke atas
+     * memakai MediaStore dan tidak membutuhkan izin ini.
+     */
+    private fun requestLegacyStoragePermission() {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) {
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
     companion object {
         const val EXTRA_EPISODE_URL = "com.kuramanime.downloader.episode_url"
         const val EXTRA_EPISODE_TITLE = "com.kuramanime.downloader.episode_title"
         const val EXTRA_EPISODE_NUMBER = "com.kuramanime.downloader.episode_number"
+        const val EXTRA_EPISODE_POSTER = "com.kuramanime.downloader.episode_poster"
     }
 }
 
@@ -128,6 +150,8 @@ private fun Intent.episodeTarget(): EpisodeTarget? {
     return EpisodeTarget(
         episodeUrl = url,
         animeTitle = getStringExtra(MainActivity.EXTRA_EPISODE_TITLE).orEmpty(),
-        episodeNumber = getIntExtra(MainActivity.EXTRA_EPISODE_NUMBER, 0)
+        episodeNumber = getIntExtra(MainActivity.EXTRA_EPISODE_NUMBER, 0),
+        posterUrl = getStringExtra(MainActivity.EXTRA_EPISODE_POSTER)
+            ?.takeIf { it.isNotBlank() }
     )
 }

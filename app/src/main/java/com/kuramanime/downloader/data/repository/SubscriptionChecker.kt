@@ -71,14 +71,20 @@ class SubscriptionChecker(
         val updates = mutableListOf<SubscriptionUpdate>()
 
         for (subscription in active) {
-            val episodes = try {
-                animeRepository.animeDetail(subscription.animeUrl).episodes
+            val detail = try {
+                animeRepository.animeDetail(subscription.animeUrl)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 logger.warn(TAG, "Gagal memeriksa \"${subscription.animeTitle}\": ${error.message}")
                 continue
             }
+            if (subscription.posterUrl.isNullOrBlank() && !detail.posterUrl.isNullOrBlank()) {
+                // Langganan dari versi lama belum menyimpan sampul; lengkapi
+                // diam-diam supaya daftar dan unduhan otomatis ikut punya cover.
+                runCatching { subscriptions.setPoster(subscription.id, detail.posterUrl) }
+            }
+            val episodes = detail.episodes
 
             val newest = episodes.maxOfOrNull { it.number }?.toDouble() ?: continue
             if (newest <= subscription.lastEpisode) {
@@ -88,10 +94,13 @@ class SubscriptionChecker(
             val newestEpisode = fresh.maxByOrNull { it.number } ?: continue
             withNew++
             newCount += fresh.size
+            // Langganan lama belum punya poster; detail yang baru dimuat
+            // menjadi sumber gambar untuk antrean dan notifikasi.
+            val posterUrl = subscription.posterUrl ?: detail.posterUrl
 
             val queuedHere = if (subscription.mode == SubscriptionMode.AUTO) {
                 queueDownloads(
-                    subscription = subscription,
+                    subscription = subscription.copy(posterUrl = posterUrl),
                     episodes = fresh,
                     defaultQuality = settings.defaultQuality,
                     defaultSource = settings.defaultSource
@@ -105,6 +114,7 @@ class SubscriptionChecker(
                 animeUrl = subscription.animeUrl,
                 newEpisodeCount = fresh.size,
                 newestEpisode = newestEpisode,
+                posterUrl = posterUrl,
                 queued = queuedHere
             )
             subscriptions.setLastEpisode(subscription.id, newest)
@@ -173,7 +183,8 @@ class SubscriptionChecker(
                         quality = mirror.quality,
                         source = mirror.label,
                         url = url,
-                        episodeUrl = episode.url
+                        episodeUrl = episode.url,
+                        posterUrl = subscription.posterUrl
                     )
                 )
                 queued++

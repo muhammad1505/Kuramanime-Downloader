@@ -2,7 +2,6 @@ package com.kuramanime.downloader.ui.screens.settings
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Environment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -108,10 +107,7 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
     val folderLabel = settings.downloadFolderUri
         ?.let { storedUri -> Uri.parse(storedUri).lastPathSegment ?: storedUri }
         ?: stringResource(R.string.settings_folder_default)
-    val defaultFolderPath = remember(context) {
-        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.absolutePath
-            ?: "Android/data/${context.packageName}/files/Download"
-    }
+    val defaultFolderPath = stringResource(R.string.settings_folder_default)
     val folderNote = if (settings.downloadFolderUri == null) {
         stringResource(R.string.settings_folder_note_default, defaultFolderPath)
     } else {

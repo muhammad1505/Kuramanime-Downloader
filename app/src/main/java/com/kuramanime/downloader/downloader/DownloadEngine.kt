@@ -42,8 +42,9 @@ private class DownloadSpaceException(message: String) : Exception(message)
 /**
  * Antrean unduhan berbasis OkHttp dengan resume HTTP Range.
  *
- * Berkas ditulis ke folder pilihan pengguna (SAF) atau folder aplikasi.
- * Jumlah unduhan paralel mengikuti pengaturan "Koneksi paralel".
+ * Berkas ditulis ke folder pilihan pengguna (SAF) atau folder publik
+ * `Download/Kuramanime`. Jumlah unduhan paralel mengikuti pengaturan
+ * "Koneksi paralel".
  */
 class DownloadEngine(
     context: Context,
@@ -281,7 +282,16 @@ class DownloadEngine(
         if (candidates.isEmpty()) {
             return null
         }
-        return candidates.firstOrNull { hostOf(it.url) != hostOf(entity.url) } ?: candidates.first()
+        // Dahulukan host yang benar-benar punya alur resolve/berkas langsung.
+        // Mirror seperti mypikpak hanya mengirim halaman web dan tidak boleh
+        // dipilih sebelum kandidat yang bisa diunduh.
+        val resolvable = candidates.filter { mirror ->
+            val url = mirror.url ?: return@filter false
+            resolver.canPlay(url) || extensionOf(url).isNotEmpty()
+        }
+        val ordered = resolvable.ifEmpty { candidates }
+        return ordered.firstOrNull { hostOf(it.url) != hostOf(entity.url) }
+            ?: ordered.first()
     }
 
     private fun extensionOf(url: String): String =
@@ -369,6 +379,11 @@ class DownloadEngine(
                 if (totalBytes != null && downloaded != totalBytes) {
                     throw IOException("Unduhan terputus sebelum selesai.")
                 }
+                // Tutup dulu sebelum melepas status pending MediaStore agar
+                // ukuran akhir sudah terlihat oleh galeri dan pengelola berkas.
+                output?.close()
+                output = null
+                storage.finish(target)
                 return TransferResult(
                     bytes = downloaded,
                     totalBytes = totalBytes,

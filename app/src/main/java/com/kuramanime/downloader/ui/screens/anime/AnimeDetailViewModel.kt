@@ -71,7 +71,8 @@ class AnimeDetailViewModel(
                 subscriptions.toggle(
                     animeTitle = detail.title,
                     animeUrl = animeUrl,
-                    lastEpisode = lastEpisode
+                    lastEpisode = lastEpisode,
+                    posterUrl = detail.posterUrl
                 )
             }
         }

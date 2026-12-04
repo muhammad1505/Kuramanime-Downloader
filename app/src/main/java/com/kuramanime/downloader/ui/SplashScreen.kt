@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -172,37 +171,39 @@ fun SplashScreen() {
 
 @Composable
 private fun ProgressBar(progress: Float) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(26.dp)
-            .clip(RoundedCornerShape(50))
-            .background(Color(0xFF0C0618))
-            .border(1.dp, PurpleBright.copy(alpha = 0.7f), RoundedCornerShape(50))
-            .padding(3.dp)
+    val fraction = progress.coerceIn(0f, 1f)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxWidth()
+                .height(4.dp)
                 .clip(RoundedCornerShape(50))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(PurpleDeep, PurpleBright, PurpleLight)
+                .background(Color.White.copy(alpha = 0.10f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(PurpleDeep, PurpleBright, PurpleLight)
+                        )
                     )
-                )
-        )
+            )
+        }
+        Spacer(Modifier.height(7.dp))
         Text(
             text = stringResource(
                 R.string.splash_progress,
-                (progress.coerceIn(0f, 1f) * 100).toInt()
+                (fraction * 100).toInt()
             ),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 12.dp),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = PurpleLight.copy(alpha = 0.72f)
         )
     }
 }

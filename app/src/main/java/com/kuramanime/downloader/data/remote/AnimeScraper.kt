@@ -28,7 +28,8 @@ object AnimeScraper {
             }
 
             val title = cleanText(node.selectFirst("h5")?.text()) ?: continue
-            val poster = cleanText(node.attr("data-setbg"))
+            val poster = cleanText(node.absUrl("data-setbg"))
+                ?.takeIf { it.isNotBlank() }
                 ?: cleanText(node.selectFirst("img")?.absUrl("src"))
             val meta = listOfNotNull(
                 cleanText(node.selectFirst(".ep")?.text()),
@@ -83,7 +84,8 @@ object AnimeScraper {
                 ?: cleanText(link.attr("title"))
                 ?: cleanText(link.text())
                 ?: continue
-            val poster = cleanText(card.attr("data-setbg"))
+            val poster = cleanText(card.absUrl("data-setbg"))
+                ?.takeIf { it.isNotBlank() }
                 ?: cleanText(card.selectFirst("img")?.absUrl("src"))
             val type = cleanText(card.selectFirst(".view")?.text()).orEmpty()
             val status = cleanText(card.selectFirst(".status span")?.text())
@@ -179,7 +181,8 @@ object AnimeScraper {
                 val status = cleanText(card.selectFirst(".d-none span")?.text()).orEmpty()
                 addMeta(status)
 
-                val poster = cleanText(card.attr("data-setbg"))
+                val poster = cleanText(card.absUrl("data-setbg"))
+                    ?.takeIf { it.isNotBlank() }
                     ?: cleanText(card.selectFirst("img")?.absUrl("src"))
 
                 add(
@@ -272,11 +275,13 @@ object AnimeScraper {
             .distinct()
 
     private fun extractPoster(document: Document): String? {
-        val og = cleanText(document.selectFirst(OG_IMAGE)?.attr("content"))
-        if (!og.isNullOrBlank()) {
+        val og = cleanText(document.selectFirst(OG_IMAGE)?.absUrl("content"))
+            ?.takeIf { it.isNotBlank() }
+        if (og != null) {
             return og
         }
-        return cleanText(document.selectFirst(".anime__details__pic")?.attr("data-setbg"))
+        return cleanText(document.selectFirst(".anime__details__pic")?.absUrl("data-setbg"))
+            ?.takeIf { it.isNotBlank() }
     }
 
     private fun isAnimeUrl(url: String): Boolean {

@@ -396,7 +396,7 @@ private fun DownloadCard(
                         progress = { animatedProgress },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(5.dp)
+                            .height(3.dp)
                             .clip(RoundedCornerShape(50)),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant
@@ -414,7 +414,7 @@ private fun DownloadCard(
                     LinearProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(5.dp)
+                            .height(3.dp)
                             .clip(RoundedCornerShape(50))
                     )
                     Text(

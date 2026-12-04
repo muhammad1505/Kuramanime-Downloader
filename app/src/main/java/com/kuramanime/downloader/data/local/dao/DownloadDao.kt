@@ -71,6 +71,13 @@ interface DownloadDao {
     @Query("UPDATE downloads SET url = :url, source = :source, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateSource(id: Long, url: String, source: String?, updatedAt: Long)
 
+    /** Melengkapi sampul baris lama tanpa menimpa sampul yang sudah ada. */
+    @Query(
+        "UPDATE downloads SET posterUrl = :posterUrl " +
+            "WHERE animeTitle = :animeTitle AND (posterUrl IS NULL OR posterUrl = '')"
+    )
+    suspend fun fillPosterByTitle(animeTitle: String, posterUrl: String)
+
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun deleteById(id: Long)
 
