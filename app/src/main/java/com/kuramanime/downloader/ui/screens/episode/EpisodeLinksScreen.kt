@@ -168,14 +168,7 @@ private fun MirrorList(
                 )
             }
 
-            // Host yang bisa diputar langsung ditaruh lebih dulu supaya tombol
-            // putar aktif tidak perlu dicari; `sortedByDescending` stabil,
-            // jadi urutan situs tetap dipakai untuk sisa baris.
-            val ordered = groupMirrors.sortedByDescending { mirror ->
-                mirror.url?.let(canPlay) == true
-            }
-
-            items(ordered) { mirror ->
+            items(groupMirrors) { mirror ->
                 MirrorRow(
                     mirror = mirror,
                     canPlay = canPlay,

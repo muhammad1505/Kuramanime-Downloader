@@ -7,6 +7,7 @@ import com.kuramanime.downloader.data.remote.AnimeEpisode
 import com.kuramanime.downloader.data.remote.AnimeInfoItem
 import com.kuramanime.downloader.data.remote.AnimeScraper
 import com.kuramanime.downloader.data.remote.AnimeSearchPage
+import com.kuramanime.downloader.data.remote.EpisodeLinkCache
 import com.kuramanime.downloader.data.remote.EpisodeLinkLoader
 import com.kuramanime.downloader.data.remote.EpisodeLoadStage
 import com.kuramanime.downloader.data.remote.EpisodeMirror
@@ -21,7 +22,8 @@ import kotlinx.coroutines.CancellationException
 class AnimeRepository(
     private val http: KuramaHttpClient,
     private val linkLoader: EpisodeLinkLoader,
-    private val logger: FileLogger
+    private val logger: FileLogger,
+    private val linkCache: EpisodeLinkCache = EpisodeLinkCache()
 ) {
     /** Anime terbaru dari beranda situs. */
     suspend fun latestAnime(): List<AnimeCard> {
@@ -99,6 +101,11 @@ class AnimeRepository(
         episodeUrl: String,
         onStage: (EpisodeLoadStage) -> Unit = {}
     ): List<EpisodeMirror> {
+        linkCache.get(episodeUrl)?.let { cached ->
+            logger.info(TAG, "Tautan episode $episodeUrl: ${cached.size} tautan dari cache")
+            return cached
+        }
+
         onStage(EpisodeLoadStage.CONNECTING)
         val fetched = http.fetchPage(episodeUrl, referer = episodeUrl)
         val staticMirrors = MirrorExtractor.parseMirrors(fetched.html, fetched.finalUrl)
@@ -149,6 +156,8 @@ class AnimeRepository(
                 "dinamis ${dynamicMirrors.size}, dengan URL ${mirrors.count { it.url != null }}" +
                 (dynamicError?.let { ", gagal: $it" } ?: "")
         )
+        // Kegagalan tidak disimpan; hanya hasil yang punya tautan.
+        linkCache.put(episodeUrl, mirrors)
 
         if (mirrors.none { it.url != null }) {
             val failure = dynamicFailure

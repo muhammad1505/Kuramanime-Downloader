@@ -7,6 +7,7 @@ import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.log.LogRepository
 import com.kuramanime.downloader.data.preferences.PlaybackPositionStore
 import com.kuramanime.downloader.data.preferences.SettingsRepository
+import com.kuramanime.downloader.data.remote.EpisodeLinkCache
 import com.kuramanime.downloader.data.remote.EpisodeLinkLoader
 import com.kuramanime.downloader.data.remote.KuramaHttpClient
 import com.kuramanime.downloader.data.remote.MediaResolver
@@ -29,7 +30,12 @@ class AppContainer(context: Context) {
     val httpClient = KuramaHttpClient(logger = logger)
     val episodeLinkLoader = EpisodeLinkLoader(httpClient)
     val mediaResolver = MediaResolver(httpClient.client, logger)
-    val animeRepository = AnimeRepository(httpClient, episodeLinkLoader, logger)
+    val animeRepository = AnimeRepository(
+        http = httpClient,
+        linkLoader = episodeLinkLoader,
+        logger = logger,
+        linkCache = EpisodeLinkCache()
+    )
     val downloadEngine = DownloadEngine(
         context = appContext,
         client = httpClient.client,
