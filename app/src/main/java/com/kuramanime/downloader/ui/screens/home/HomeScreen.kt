@@ -105,15 +105,6 @@ private fun HomeContent(
             )
         }
 
-        state.continueWatching?.let { progress ->
-            item {
-                ContinueWatchingCard(
-                    progress = progress,
-                    onClick = { onContinueWatching(progress) }
-                )
-            }
-        }
-
         item {
             SectionHeader(
                 title = stringResource(R.string.home_latest_title),
@@ -140,6 +131,17 @@ private fun HomeContent(
                         AnimePosterCard(card = card, onClick = { onOpenAnime(card.animeUrl) })
                     }
                 }
+            }
+        }
+
+        // Lanjut Ditonton diletakkan setelah Anime Terbaru agar halaman utama
+        // tetap dibuka dengan konten baru, lalu menawarkan lanjutan tontonan.
+        state.continueWatching?.let { progress ->
+            item {
+                ContinueWatchingCard(
+                    progress = progress,
+                    onClick = { onContinueWatching(progress) }
+                )
             }
         }
     }

@@ -62,7 +62,7 @@ class AppContainer(context: Context) {
         resolveMirrors = { episodeUrl -> animeRepository.episodeMirrors(episodeUrl) }
     )
     val downloadRepository = DownloadRepository(database.downloadDao(), downloadEngine)
-    val downloadStorage = DownloadStorage(appContext)
+    val downloadStorage = DownloadStorage(appContext, logger)
     val subscriptionRepository = SubscriptionRepository(database.subscriptionDao())
     val subscriptionNotifications = SubscriptionNotifications(appContext)
     val subscriptionChecker = SubscriptionChecker(

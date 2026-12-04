@@ -31,8 +31,34 @@ class FileLogger(context: Context) {
     }
 
     fun error(tag: String, message: String, throwable: Throwable? = null) {
-        val suffix = throwable?.let { " | ${it.javaClass.simpleName}: ${it.message}" }.orEmpty()
-        write("ERROR", tag, message + suffix)
+        write("ERROR", tag, message, throwable)
+    }
+
+    /**
+     * Mencatat crash yang tidak tertangkap sebelum proses aplikasi berhenti.
+     * Tanpa ini, laporan pengguna hanya berbunyi "aplikasi berhenti" tanpa
+     * jejak penyebab di layar Log.
+     */
+    fun installCrashHandler() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        val logger = this
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                // Tulis langsung tanpa antrean agar jejak crash pasti tersimpan
+                // sebelum proses aplikasi dihentikan.
+                logger.append(
+                    "FATAL",
+                    "Crash",
+                    "Thread ${thread.name} berhenti karena kesalahan tak tertangani." +
+                        logger.describe(throwable)
+                )
+            }
+            if (previous != null) {
+                previous.uncaughtException(thread, throwable)
+            } else {
+                throw throwable
+            }
+        }
     }
 
     suspend fun readLastLines(limit: Int = 200): List<String> = withContext(Dispatchers.IO) {
@@ -68,12 +94,38 @@ class FileLogger(context: Context) {
         }
     }
 
-    private fun write(level: String, tag: String, message: String) {
-        Log.println(priorityFor(level), tag, message)
+    private fun write(
+        level: String,
+        tag: String,
+        message: String,
+        throwable: Throwable? = null
+    ) {
+        val detail = describe(throwable)
+        Log.println(priorityFor(level), tag, message + detail)
         scope.launch {
             mutex.withLock {
-                runCatching { append(level, tag, message) }
+                runCatching { append(level, tag, message + detail) }
             }
+        }
+    }
+
+    /** Ringkasan throwable beserta beberapa baris stack trace paling relevan. */
+    private fun describe(throwable: Throwable?): String {
+        if (throwable == null) {
+            return ""
+        }
+        val header = " | ${throwable.javaClass.name}: ${throwable.message}"
+        val trace = throwable.stackTrace
+            .take(MAX_STACK_LINES)
+            .joinToString("\n") { "    at $it" }
+        val cause = throwable.cause
+            ?.takeIf { it !== throwable }
+            ?.let { "\n  disebabkan oleh ${it.javaClass.name}: ${it.message}" }
+            .orEmpty()
+        return if (trace.isBlank()) {
+            header + cause
+        } else {
+            "$header$cause\n$trace"
         }
     }
 
@@ -111,7 +163,7 @@ class FileLogger(context: Context) {
 
     private fun priorityFor(level: String): Int = when (level) {
         "WARN" -> Log.WARN
-        "ERROR" -> Log.ERROR
+        "ERROR", "FATAL" -> Log.ERROR
         else -> Log.INFO
     }
 
@@ -121,6 +173,7 @@ class FileLogger(context: Context) {
         const val MAX_LOG_BYTES = 2L * 1024L * 1024L
         const val MAX_BACKUPS = 3
         const val MAX_ARCHIVES = 10
+        const val MAX_STACK_LINES = 12
 
         val TIMESTAMP_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
         val ARCHIVE_TIMESTAMP_FORMAT: DateTimeFormatter =

@@ -65,6 +65,7 @@ class DownloadRepository(
                 fileName = buildFileName(request),
                 episodeUrl = request.episodeUrl,
                 posterUrl = request.posterUrl,
+                folderUri = engine.currentFolderUri,
                 status = DownloadStatus.PENDING
             )
         )

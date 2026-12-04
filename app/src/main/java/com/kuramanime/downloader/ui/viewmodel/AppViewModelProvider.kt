@@ -82,7 +82,8 @@ object AppViewModelProvider {
         initializer {
             DownloadsViewModel(
                 repository = container.downloadRepository,
-                storage = container.downloadStorage
+                storage = container.downloadStorage,
+                logger = container.logger
             )
         }
     }
@@ -92,7 +93,9 @@ object AppViewModelProvider {
             MediaViewModel(
                 downloads = container.downloadRepository,
                 watchProgress = container.watchProgressRepository,
-                storage = container.downloadStorage
+                settingsRepository = container.settingsRepository,
+                storage = container.downloadStorage,
+                logger = container.logger
             )
         }
     }

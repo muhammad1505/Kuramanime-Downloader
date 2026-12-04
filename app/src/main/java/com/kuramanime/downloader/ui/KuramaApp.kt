@@ -191,6 +191,10 @@ fun KuramaApp(
     }
 
     fun playDownload(download: DownloadEntity, uri: String) {
+        container.logger.info(
+            "Media",
+            "Memutar unduhan ${download.fileName} dari $uri"
+        )
         openPlayer(
             url = uri,
             animeTitle = download.animeTitle,
@@ -200,6 +204,19 @@ fun KuramaApp(
             posterUrl = download.posterUrl,
             isLocal = true,
             fileSizeBytes = download.totalBytes ?: 0L
+        )
+    }
+
+    /** Memutar berkas yang ditemukan langsung dari folder akses penyimpanan. */
+    fun playStorageFile(uri: String, name: String, sizeBytes: Long) {
+        container.logger.info("Media", "Memutar berkas folder $name dari $uri")
+        openPlayer(
+            url = uri,
+            animeTitle = name.substringBeforeLast('.'),
+            episodeNumber = 0,
+            resumeKey = uri,
+            isLocal = true,
+            fileSizeBytes = sizeBytes
         )
     }
 
@@ -475,6 +492,7 @@ fun KuramaApp(
                     watchProgress = container.watchProgressRepository,
                     resolver = container.mediaResolver,
                     animeRepository = container.animeRepository,
+                    logger = container.logger,
                     onOpenEpisode = { episode, title, poster, anime ->
                         openEpisode(episode.url, title, episode.number, poster, anime)
                     },
@@ -491,6 +509,7 @@ fun KuramaApp(
                 MediaScreen(
                     container = container,
                     onPlayDownload = ::playDownload,
+                    onPlayFile = ::playStorageFile,
                     onContinueWatching = ::resumeProgress
                 )
             }

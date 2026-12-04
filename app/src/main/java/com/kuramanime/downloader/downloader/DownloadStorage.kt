@@ -13,6 +13,7 @@ import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.annotation.RequiresApi
+import com.kuramanime.downloader.data.log.FileLogger
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -27,7 +28,17 @@ import java.io.OutputStream
  * langsung ke folder publik dengan izin tulis lama. Folder pilihan pengguna
  * (SAF) tetap dipakai bila tersedia.
  */
-class DownloadStorage(private val context: Context) {
+class DownloadStorage(
+    private val context: Context,
+    private val logger: FileLogger? = null
+) {
+
+    /** Berkas video yang ditemukan langsung di folder pilihan pengguna. */
+    data class StorageVideo(
+        val uri: String,
+        val name: String,
+        val sizeBytes: Long
+    )
 
     data class Target(
         val fileUri: String,
@@ -119,50 +130,272 @@ class DownloadStorage(private val context: Context) {
     }
 
     /**
-     * URI berkas selesai yang bisa dibuka pemutar. Tidak membuat berkas baru;
-     * bila berkas sudah dipindahkan atau dihapus pengguna, hasilnya null.
+     * URI berkas selesai yang bisa dibuka pemutar. Tidak membuat berkas baru.
+     *
+     * Berkas dicari berlapis: folder yang tersimpan pada catatan unduhan,
+     * semua folder yang pernah diberi izin pengguna lewat menu akses
+     * penyimpanan, indeks MediaStore, lalu folder publik/aplikasi. Urutan ini
+     * penting karena pengguna bisa memindahkan berkas ke folder lain atau
+     * memilih folder baru setelah unduhan selesai.
      */
     fun findFileUri(folderUri: String?, fileName: String): String? {
         if (fileName.isBlank()) {
+            logger?.warn(TAG, "Pencarian berkas dibatalkan: nama berkas kosong.")
             return null
         }
-        val tree = folderUri
-            ?.takeIf { it.startsWith("content://") }
-            ?.let(Uri::parse)
-        if (tree != null) {
-            return runCatching { safFileUri(tree, fileName) }.getOrNull()
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            findMediaStoreTarget(fileName)?.let { return it.fileUri }
-        } else {
-            val public = File(publicDirectory(), fileName)
-            if (public.isFile) {
-                return Uri.fromFile(public).toString()
+        val targetName = fileName.trim()
+        val tried = mutableListOf<String>()
+
+        folderUri?.takeIf { it.startsWith("content://") }?.let { stored ->
+            val tree = runCatching { Uri.parse(stored) }.getOrNull()
+            if (tree != null) {
+                safFind(tree, targetName)?.let {
+                    logger?.info(TAG, "Berkas $targetName ditemukan di folder unduhan.")
+                    return it
+                }
+                tried += "folder unduhan"
             }
         }
-        val appFile = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?.let { File(it, fileName) }
-        if (appFile?.isFile == true) {
-            return Uri.fromFile(appFile).toString()
+
+        for (tree in persistedTrees()) {
+            safFind(tree, targetName)?.let {
+                logger?.info(TAG, "Berkas $targetName ditemukan di folder akses penyimpanan.")
+                return it
+            }
+        }
+        tried += "folder akses penyimpanan"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            findMediaStoreByName(targetName)?.let {
+                logger?.info(TAG, "Berkas $targetName ditemukan lewat MediaStore.")
+                return it
+            }
+            tried += "MediaStore"
+        }
+
+        findPublicFile(targetName)?.let {
+            logger?.info(TAG, "Berkas $targetName ditemukan di folder publik.")
+            return it
+        }
+        tried += DEFAULT_DISPLAY_PATH
+
+        val appDirectory = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        if (appDirectory != null) {
+            findFileInDirectory(appDirectory, targetName, maxDepth = 2)?.let {
+                logger?.info(TAG, "Berkas $targetName ditemukan di folder aplikasi.")
+                return it
+            }
+            tried += appDirectory.absolutePath
+        }
+
+        logger?.warn(
+            TAG,
+            "Berkas $targetName tidak ditemukan setelah mencari di: ${tried.joinToString()}."
+        )
+        return null
+    }
+
+    /**
+     * Menampilkan berkas video di folder pilihan pengguna. Dipakai menu akses
+     * penyimpanan agar berkas yang tidak tercatat di basis data tetap bisa
+     * diputar tanpa menebak nama berkasnya.
+     */
+    fun listVideoFiles(treeUri: String, maxDepth: Int = 2): List<StorageVideo> {
+        val tree = runCatching { Uri.parse(treeUri) }.getOrNull()
+            ?: return emptyList()
+        if (!treeUri.startsWith("content://")) {
+            return emptyList()
+        }
+        return runCatching {
+            val rootId = DocumentsContract.getTreeDocumentId(tree)
+            val files = mutableListOf<StorageVideo>()
+            collectVideoFiles(tree, rootId, maxDepth.coerceAtLeast(0), files)
+            files.sortedWith(
+                compareBy<StorageVideo> { it.name.lowercase() }.thenBy { it.name }
+            )
+        }.onFailure {
+            logger?.error(TAG, "Gagal membaca folder penyimpanan.", it)
+        }.getOrDefault(emptyList())
+    }
+
+    /** Folder yang masih diizinkan sistem untuk dibaca aplikasi ini. */
+    fun persistedTrees(): List<Uri> = runCatching {
+        context.contentResolver.persistedUriPermissions
+            .asSequence()
+            .filter { it.isReadPermission }
+            .map { it.uri }
+            .filter { it.scheme == "content" }
+            .distinct()
+            .toList()
+    }.getOrDefault(emptyList())
+
+    /** Label pendek folder untuk ditampilkan di layar Media. */
+    fun folderLabel(uri: String?): String? {
+        if (uri.isNullOrBlank()) {
+            return null
+        }
+        val parsed = runCatching { Uri.parse(uri) }.getOrNull()
+        return parsed?.lastPathSegment?.substringAfterLast(':')?.takeIf { it.isNotBlank() }
+            ?: parsed?.lastPathSegment
+    }
+
+    private fun findPublicFile(fileName: String): String? {
+        val directory = publicDirectory()
+        findFileInDirectory(directory, fileName)?.let { return it }
+        // Sebagian unduhan lama tersimpan di subfolder per anime.
+        val children = directory.listFiles { file -> file.isDirectory }.orEmpty()
+        children.forEach { child ->
+            findFileInDirectory(child, fileName)?.let { return it }
         }
         return null
     }
 
-    private fun safFileUri(tree: Uri, fileName: String): String? {
-        val parentId = DocumentsContract.getTreeDocumentId(tree)
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
-        context.contentResolver.query(
-            childrenUri,
-            arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME),
+    private fun findFileInDirectory(
+        directory: File,
+        fileName: String,
+        maxDepth: Int = 1
+    ): String? {
+        val direct = File(directory, fileName)
+        if (direct.isFile) {
+            return Uri.fromFile(direct).toString()
+        }
+        val match = directory.listFiles { file ->
+            file.isFile && file.name.equals(fileName, ignoreCase = true)
+        }?.firstOrNull()
+        if (match != null) {
+            return Uri.fromFile(match).toString()
+        }
+        if (maxDepth <= 0) {
+            return null
+        }
+        directory.listFiles { file -> file.isDirectory }.orEmpty().forEach { child ->
+            findFileInDirectory(child, fileName, maxDepth - 1)?.let { return it }
+        }
+        return null
+    }
+
+    private fun safFind(tree: Uri, fileName: String, maxDepth: Int = 3): String? {
+        return runCatching {
+            val rootId = DocumentsContract.getTreeDocumentId(tree)
+            safFindInTree(tree, rootId, fileName, maxDepth)
+        }.onFailure {
+            logger?.warn(TAG, "Folder penyimpanan tidak bisa dibaca: ${it.message}")
+        }.getOrNull()
+    }
+
+    private fun safFindInTree(
+        tree: Uri,
+        documentId: String,
+        fileName: String,
+        depth: Int
+    ): String? {
+        val resolver = context.contentResolver
+        val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
+        val directories = mutableListOf<String>()
+        resolver.query(
+            childUri,
+            arrayOf(
+                Document.COLUMN_DOCUMENT_ID,
+                Document.COLUMN_DISPLAY_NAME,
+                Document.COLUMN_MIME_TYPE
+            ),
             null,
             null,
             null
         )?.use { cursor ->
             while (cursor.moveToNext()) {
-                if (cursor.getString(1) == fileName) {
-                    return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
-                        .toString()
+                val id = cursor.getString(0) ?: continue
+                val name = cursor.getString(1).orEmpty()
+                val mime = cursor.getString(2).orEmpty()
+                if (mime == Document.MIME_TYPE_DIR) {
+                    directories += id
+                } else if (name.equals(fileName, ignoreCase = true)) {
+                    return DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()
                 }
+            }
+        }
+        if (depth <= 0) {
+            return null
+        }
+        directories.forEach { id ->
+            safFindInTree(tree, id, fileName, depth - 1)?.let { return it }
+        }
+        return null
+    }
+
+    private fun collectVideoFiles(
+        tree: Uri,
+        documentId: String,
+        depth: Int,
+        output: MutableList<StorageVideo>
+    ) {
+        val resolver = context.contentResolver
+        val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
+        val directories = mutableListOf<String>()
+        resolver.query(
+            childUri,
+            arrayOf(
+                Document.COLUMN_DOCUMENT_ID,
+                Document.COLUMN_DISPLAY_NAME,
+                Document.COLUMN_MIME_TYPE,
+                Document.COLUMN_SIZE
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0) ?: continue
+                val name = cursor.getString(1).orEmpty()
+                val mime = cursor.getString(2).orEmpty()
+                val size = if (cursor.isNull(3)) 0L else cursor.getLong(3)
+                if (mime == Document.MIME_TYPE_DIR) {
+                    directories += id
+                } else if (mime.startsWith("video/") || isVideoName(name)) {
+                    output += StorageVideo(
+                        uri = DocumentsContract.buildDocumentUriUsingTree(tree, id).toString(),
+                        name = name,
+                        sizeBytes = size
+                    )
+                }
+            }
+        }
+        if (depth <= 0) {
+            return
+        }
+        directories.forEach { id ->
+            runCatching { collectVideoFiles(tree, id, depth - 1, output) }
+        }
+    }
+
+    private fun isVideoName(name: String): Boolean {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        return extension in VIDEO_EXTENSIONS
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun findMediaStoreByName(fileName: String): String? {
+        val collections = listOf(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        )
+        val projection = arrayOf(MediaStore.MediaColumns._ID)
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=?"
+        for (collection in collections) {
+            runCatching {
+                context.contentResolver.query(
+                    collection,
+                    projection,
+                    selection,
+                    arrayOf(fileName),
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        return ContentUris.withAppendedId(collection, cursor.getLong(0)).toString()
+                    }
+                }
+            }.onFailure {
+                logger?.warn(TAG, "MediaStore tidak bisa dibaca: ${it.message}")
             }
         }
         return null
@@ -367,7 +600,12 @@ class DownloadStorage(private val context: Context) {
     }
 
     companion object {
+        private const val TAG = "Media"
         const val DEFAULT_FOLDER_NAME = "Kuramanime"
         const val DEFAULT_DISPLAY_PATH = "Download/$DEFAULT_FOLDER_NAME"
+
+        private val VIDEO_EXTENSIONS = setOf(
+            "mp4", "mkv", "webm", "m4v", "ts", "avi", "mov", "flv", "3gp", "mpg", "mpeg"
+        )
     }
 }

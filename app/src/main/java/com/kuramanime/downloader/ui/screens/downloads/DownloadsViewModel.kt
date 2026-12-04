@@ -3,6 +3,7 @@ package com.kuramanime.downloader.ui.screens.downloads
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kuramanime.downloader.data.local.entity.DownloadEntity
+import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.repository.DownloadRepository
 import com.kuramanime.downloader.downloader.DownloadStorage
 import kotlinx.coroutines.Dispatchers
@@ -22,11 +23,13 @@ data class DownloadsUiState(
 
 class DownloadsViewModel(
     private val repository: DownloadRepository,
-    private val storage: DownloadStorage
+    private val storage: DownloadStorage,
+    private val logger: FileLogger
 ) : ViewModel() {
     val uiState: StateFlow<DownloadsUiState> = repository.downloads
         .map { downloads -> DownloadsUiState(isLoading = false, downloads = downloads) }
-        .catch {
+        .catch { error ->
+            logger.error(TAG, "Gagal memuat antrean unduhan.", error)
             emit(DownloadsUiState(isLoading = false, error = "Gagal memuat antrean unduhan."))
         }
         .stateIn(
@@ -51,7 +54,18 @@ class DownloadsViewModel(
             val uri = withContext(Dispatchers.IO) {
                 storage.findFileUri(download.folderUri, download.fileName.orEmpty())
             }
+            if (uri == null) {
+                logger.warn(
+                    TAG,
+                    "Hasil unduhan tidak ditemukan: ${download.fileName} " +
+                        "(folder=${download.folderUri})"
+                )
+            }
             onResult(uri)
         }
+    }
+
+    private companion object {
+        const val TAG = "Unduhan"
     }
 }

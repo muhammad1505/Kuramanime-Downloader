@@ -60,8 +60,13 @@ class DownloadEngine(
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val storage = DownloadStorage(appContext)
+    private val storage = DownloadStorage(appContext, logger)
     private val jobs = ConcurrentHashMap<Long, Job>()
+
+    /** Folder pilihan pengguna yang dipakai untuk unduhan baru. */
+    @Volatile
+    var currentFolderUri: String? = null
+        private set
 
     private var maxConnections = SettingsSanitizer.DEFAULT_CONNECTIONS
     private var semaphore = Semaphore(maxConnections)
@@ -81,6 +86,7 @@ class DownloadEngine(
         }
         scope.launch {
             settingsRepository.settings.collect { settings ->
+                currentFolderUri = settings.downloadFolderUri
                 if (settings.maxConnections != maxConnections) {
                     maxConnections = settings.maxConnections
                     semaphore = Semaphore(maxConnections)
@@ -134,7 +140,7 @@ class DownloadEngine(
         scope.launch {
             stopJob(id)
             val entity = downloadDao.findById(id) ?: return@launch
-            storage.delete(entity.folderUri, entity.fileName.orEmpty())
+            storage.delete(effectiveFolder(entity), entity.fileName.orEmpty())
             downloadDao.deleteById(id)
         }
     }
@@ -147,7 +153,7 @@ class DownloadEngine(
         scope.launch {
             stopJob(id)
             val entity = downloadDao.findById(id) ?: return@launch
-            storage.delete(entity.folderUri, entity.fileName.orEmpty())
+            storage.delete(effectiveFolder(entity), entity.fileName.orEmpty())
             downloadDao.deleteById(id)
         }
     }
@@ -158,7 +164,7 @@ class DownloadEngine(
             stopJob(id)
             val entity = downloadDao.findById(id)
             if (entity != null && entity.status != DownloadStatus.COMPLETED) {
-                storage.delete(entity.folderUri, entity.fileName.orEmpty())
+                storage.delete(effectiveFolder(entity), entity.fileName.orEmpty())
             }
             downloadDao.deleteById(id)
         }
@@ -199,7 +205,7 @@ class DownloadEngine(
             var switches = 0
             while (true) {
                 try {
-                    val result = transfer(entity, fileName)
+                    val result = transfer(entity, fileName, effectiveFolder(entity))
                     downloadDao.updateProgress(id, result.bytes, result.totalBytes, now())
                     downloadDao.updateStatus(id, DownloadStatus.COMPLETED, null, now())
                     historyDao.insert(
@@ -245,6 +251,9 @@ class DownloadEngine(
         }
     }
 
+    private fun effectiveFolder(entity: DownloadEntity): String? =
+        entity.folderUri ?: currentFolderUri
+
     private suspend fun recordFailure(entity: DownloadEntity, fileName: String, error: Throwable) {
         val attempts = (downloadDao.findById(entity.id)?.attempts ?: entity.attempts) + 1
         downloadDao.updateFailure(
@@ -263,7 +272,7 @@ class DownloadEngine(
         fileName: String,
         mirror: EpisodeMirror
     ): DownloadEntity {
-        runCatching { storage.delete(entity.folderUri, fileName) }
+        runCatching { storage.delete(effectiveFolder(entity), fileName) }
         val url = mirror.url ?: entity.url
         val source = mirror.label.ifBlank { entity.source }
         downloadDao.updateSource(entity.id, url, source, now())
@@ -314,9 +323,13 @@ class DownloadEngine(
     private fun hostOf(url: String?): String =
         url.orEmpty().substringAfter("://").substringBefore('/').substringBefore(':')
 
-    private suspend fun transfer(entity: DownloadEntity, fileName: String): TransferResult {
+    private suspend fun transfer(
+        entity: DownloadEntity,
+        fileName: String,
+        folderUri: String?
+    ): TransferResult {
         repeat(MAX_RANGE_ATTEMPTS) {
-            val target = storage.target(entity.folderUri, fileName)
+            val target = storage.target(folderUri, fileName)
             transferOnce(entity, target)?.let { return it }
         }
         throw SiteException("Berkas sementara tidak cocok. Hapus lalu coba lagi.")
@@ -327,6 +340,7 @@ class DownloadEngine(
         entity: DownloadEntity,
         target: DownloadStorage.Target
     ): TransferResult? {
+        val folderUri = entity.folderUri ?: currentFolderUri
         val resumeFrom = target.existingBytes
         val media = resolver.resolve(entity.url)
         val request = Request.Builder()
@@ -364,7 +378,7 @@ class DownloadEngine(
             val startBytes = if (resumable) resumeFrom else 0L
             val contentLength = body.contentLength()
             val totalBytes = if (contentLength >= 0L) startBytes + contentLength else null
-            ensureSpace(entity.folderUri, contentLength)
+            ensureSpace(folderUri, contentLength)
 
             var output: OutputStream? = null
             try {

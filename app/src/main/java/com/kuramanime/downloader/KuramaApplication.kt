@@ -23,9 +23,11 @@ class KuramaApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.logger.installCrashHandler()
         container.logger.info(
             "App",
-            "Kuramanime Downloader ${BuildConfig.VERSION_NAME} dimulai"
+            "Kuramanime Downloader ${BuildConfig.VERSION_NAME} dimulai " +
+                "(Android ${android.os.Build.VERSION.SDK_INT})"
         )
         // Pemutar bisa berhenti mendadak saat DND aktif; pulihkan filter
         // sebelum layar berikutnya sempat memakai ponsel dalam mode senyap.
@@ -34,11 +36,13 @@ class KuramaApplication : Application(), ImageLoaderFactory {
         // diam-diam sekali per proses tanpa menahan pemeriksaan langganan.
         appScope.launch {
             runCatching { container.posterBackfill.runOnce() }
+                .onFailure { container.logger.error("App", "Gagal melengkapi sampul lama.", it) }
         }
         // Pemeriksaan episode langganan berjalan saat aplikasi dibuka dan
         // dibatasi intervalnya oleh SubscriptionChecker.
         appScope.launch {
             runCatching { container.subscriptionChecker.check() }
+                .onFailure { container.logger.error("App", "Gagal memeriksa langganan.", it) }
         }
         // Pemeriksaan latar belakang untuk mode Notifikasi, mengikuti jadwal
         // yang dipilih di Pengaturan; perubahan jadwal langsung dijadwalkan ulang.

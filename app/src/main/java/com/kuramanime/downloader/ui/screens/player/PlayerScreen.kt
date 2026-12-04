@@ -14,6 +14,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.view.LayoutInflater
 import android.view.TextureView
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -109,6 +110,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.kuramanime.downloader.R
+import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.preferences.PlaybackPositionStore
 import com.kuramanime.downloader.data.remote.AnimeEpisode
 import com.kuramanime.downloader.data.remote.MediaResolver
@@ -137,6 +139,11 @@ private const val SEEK_STEP_MS = 10_000L
 private const val SEEK_SWIPE_MS = 90_000f
 private const val LANDSCAPE_START_MS = 1_500L
 private const val MAX_SUBTITLE_SYNC_MS = 5_000L
+private const val TAG = "Player"
+
+/** Label singkat untuk log tanpa menulis URL panjang berulang kali. */
+private fun mediaLabel(url: String, isLocal: Boolean): String =
+    if (isLocal) "berkas lokal" else url
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 private val SLEEP_PRESETS = listOf(0, 15, 30, 45, 60, 90, 120)
@@ -218,6 +225,7 @@ fun PlayerScreen(
     watchProgress: WatchProgressRepository,
     resolver: MediaResolver,
     animeRepository: AnimeRepository,
+    logger: FileLogger,
     onOpenEpisode: (AnimeEpisode, String, String?, String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -246,6 +254,11 @@ fun PlayerScreen(
                 ResolveState.Ready(resolver.resolve(url))
             }
         } catch (error: Exception) {
+            logger.error(
+                TAG,
+                "Gagal menyiapkan media ${mediaLabel(url, isLocal)}.",
+                error
+            )
             ResolveState.Failed(error.message ?: fallbackError)
         }
     }
@@ -269,6 +282,7 @@ fun PlayerScreen(
             positions = positions,
             watchProgress = watchProgress,
             animeRepository = animeRepository,
+            logger = logger,
             onOpenEpisode = onOpenEpisode,
             onBack = onBack
         )
@@ -289,6 +303,7 @@ private fun PlayerContent(
     positions: PlaybackPositionStore,
     watchProgress: WatchProgressRepository,
     animeRepository: AnimeRepository,
+    logger: FileLogger,
     onOpenEpisode: (AnimeEpisode, String, String?, String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -358,6 +373,11 @@ private fun PlayerContent(
     var subtitlesEnabled by remember { mutableStateOf(true) }
     var externalSubtitleName by remember { mutableStateOf<String?>(null) }
     var externalSubtitleCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    // Teks softsub ditangkap dari renderer Media3 lalu digambar ulang oleh
+    // lapisan Compose. Dengan cara ini ukuran dan ketinggian subtitle berlaku
+    // untuk softsub maupun subtitle eksternal. Renderer Media3 sendiri
+    // disembunyikan agar teks tidak tampil dua kali.
+    var embeddedCueText by remember { mutableStateOf("") }
     var subtitleLoading by remember { mutableStateOf(false) }
     var dndActive by remember { mutableStateOf(dnd.isActive()) }
     var screenshotToken by remember { mutableIntStateOf(0) }
@@ -637,6 +657,7 @@ private fun PlayerContent(
                 } else {
                     externalSubtitleName = name
                     externalSubtitleCues = cues
+                    embeddedCueText = ""
                     subtitlesEnabled = false
                     selectedTextOption = null
                     exoPlayer.trackSelectionParameters =
@@ -680,6 +701,12 @@ private fun PlayerContent(
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                logger.error(
+                    TAG,
+                    "Pemutaran gagal (${error.errorCodeName}) untuk " +
+                        "${mediaLabel(media.url, isLocal)}.",
+                    error
+                )
                 errorMessage = failedMessage
             }
 
@@ -704,6 +731,14 @@ private fun PlayerContent(
                 tracks = currentTracks
             }
 
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                embeddedCueText = cueGroup.cues
+                    .mapNotNull { cue ->
+                        cue.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                    }
+                    .joinToString("\n")
+            }
+
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     videoAspect = videoSize.width.toFloat() / videoSize.height
@@ -726,6 +761,7 @@ private fun PlayerContent(
         selectedAudioOption = null
         subtitlesEnabled = true
         clearExternalSubtitle()
+        embeddedCueText = ""
         subtitleLoading = false
         val saved = positions.positionMs(positionKey)
         if (saved > 0L) {
@@ -954,6 +990,9 @@ private fun PlayerContent(
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     setBackgroundColor(android.graphics.Color.BLACK)
+                    // Teks subtitle digambar lapisan Compose; renderer Media3
+                    // hanya dipakai saat Picture-in-Picture.
+                    subtitleView?.visibility = View.GONE
                     player = exoPlayer
                 }
             },
@@ -966,6 +1005,8 @@ private fun PlayerContent(
                     AspectMode.Zoom -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 }
                 playerView.styleEmbeddedSubtitles(subtitleSize, subtitleOffsetFraction)
+                playerView.subtitleView?.visibility =
+                    if (PlayerPip.inPip) View.VISIBLE else View.GONE
                 playerView.keepScreenOn = isPlaying || buffering
             },
             onReset = { playerView -> playerView.player = null }
@@ -1096,37 +1137,40 @@ private fun PlayerContent(
                 )
             }
 
-            if (externalSubtitleActive && !ended) {
-                val cue = activeSubtitleCue(
+            val subtitleLine = when {
+                ended -> null
+                externalSubtitleActive -> activeSubtitleCue(
                     cues = externalSubtitleCues,
                     positionMs = displayPosition,
                     offsetMs = subtitleSyncMs
-                )
-                if (cue != null) {
-                    Text(
-                        text = cue.text,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(
-                                start = 24.dp,
-                                end = 24.dp,
-                                bottom = (if (controlsVisible) {
-                                    if (isLandscape) 186.dp else 188.dp
-                                } else {
-                                    24.dp
-                                }) + subtitleOffsetDp.dp
-                            ),
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        style = TextStyle(
-                            fontSize = (16f * subtitleSize).sp,
-                            fontWeight = FontWeight.Medium,
-                            shadow = Shadow(Color.Black, blurRadius = 8f)
-                        )
+                )?.text
+                subtitlesEnabled -> embeddedCueText.takeIf { it.isNotBlank() }
+                else -> null
+            }
+            if (subtitleLine != null) {
+                Text(
+                    text = subtitleLine,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(
+                            start = 24.dp,
+                            end = 24.dp,
+                            bottom = (if (controlsVisible) {
+                                if (isLandscape) 136.dp else 186.dp
+                            } else {
+                                44.dp
+                            }) + subtitleOffsetDp.dp
+                        ),
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        fontSize = (16f * subtitleSize).sp,
+                        fontWeight = FontWeight.Medium,
+                        shadow = Shadow(Color.Black, blurRadius = 8f)
                     )
-                }
+                )
             }
 
             banner?.let { current ->
@@ -1190,10 +1234,6 @@ private fun PlayerContent(
                         },
                         onScreenshot = ::takeScreenshot,
                         onPip = ::enterPip,
-                        onOpenSubtitles = {
-                            panelTab = PlayerTab.Subtitle
-                            panelOpen = true
-                        },
                         onOpenSettings = {
                             panelTab = PlayerTab.Settings
                             panelOpen = true
@@ -1349,7 +1389,6 @@ private fun PlayerContent(
                         subtitleLoading = subtitleLoading,
                         dndActive = dndActive,
                         subtitleSize = subtitleSize,
-                        subtitleOffsetDp = subtitleOffsetDp,
                         speed = speed,
                         aspectMode = aspectMode,
                         sleepMinutes = sleepMinutes,
@@ -1380,6 +1419,7 @@ private fun PlayerContent(
                         },
                         onDisableText = {
                             clearExternalSubtitle()
+                            embeddedCueText = ""
                             subtitlesEnabled = false
                             selectedTextOption = null
                             exoPlayer.trackSelectionParameters =
@@ -1445,7 +1485,6 @@ private fun PlayerContent(
                             subtitleSize = it
                             preferences.subtitleSize = it
                         },
-                        onSubtitleOffset = ::updateSubtitleOffset,
                         onSpeed = { value ->
                             speed = value
                             preferences.speed = value
@@ -1805,7 +1844,6 @@ private fun PlayerTopBar(
     onToggleLock: () -> Unit,
     onScreenshot: () -> Unit,
     onPip: () -> Unit,
-    onOpenSubtitles: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1927,11 +1965,6 @@ private fun PlayerTopBar(
                 onClick = onPip
             )
         }
-        PlayerIconButton(
-            iconRes = R.drawable.ic_subtitles,
-            description = stringResource(R.string.player_subtitle_cc),
-            onClick = onOpenSubtitles
-        )
         PlayerIconButton(
             iconRes = R.drawable.ic_more_vert,
             description = stringResource(R.string.player_settings),
@@ -2271,7 +2304,6 @@ private fun PlayerPanel(
     subtitleLoading: Boolean,
     dndActive: Boolean,
     subtitleSize: Float,
-    subtitleOffsetDp: Int,
     speed: Float,
     aspectMode: AspectMode,
     sleepMinutes: Int,
@@ -2287,7 +2319,6 @@ private fun PlayerPanel(
     onSubtitleSyncReset: () -> Unit,
     onToggleDnd: () -> Unit,
     onSubtitleSize: (Float) -> Unit,
-    onSubtitleOffset: (Int) -> Unit,
     onSpeed: (Float) -> Unit,
     onAspect: (AspectMode) -> Unit,
     onSleep: (Int) -> Unit,
@@ -2301,7 +2332,6 @@ private fun PlayerPanel(
     val audioOptions = remember(tracks, trackFallback) {
         tracks.trackOptions(C.TRACK_TYPE_AUDIO, trackFallback)
     }
-    val subtitlePercent = (subtitleOffsetDp * 100 / 220).coerceIn(0, 100)
     val shape = if (isLandscape) {
         RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
     } else {
@@ -2490,38 +2520,6 @@ private fun PlayerPanel(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.player_subtitle_position),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                TextButton(onClick = { onSubtitleOffset(subtitleOffsetDp - 10) }) {
-                                    Text("−")
-                                }
-                                Text(
-                                    text = stringResource(
-                                        R.string.player_subtitle_position_value,
-                                        subtitlePercent
-                                    ),
-                                    modifier = Modifier.weight(1f),
-                                    textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                TextButton(onClick = { onSubtitleOffset(subtitleOffsetDp + 10) }) {
-                                    Text("+")
-                                }
-                            }
-                            TextButton(onClick = { onSubtitleOffset(40) }) {
-                                Text(stringResource(R.string.player_subtitle_position_reset))
-                            }
-                            PanelNote(stringResource(R.string.player_subtitle_position_note))
                             PanelNote(stringResource(R.string.player_subtitle_pick_note))
                             PanelNote(stringResource(R.string.player_panel_note))
                         }
