@@ -6,6 +6,7 @@ import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.preferences.SettingsRepository
 import com.kuramanime.downloader.data.remote.AnimeEpisode
 import com.kuramanime.downloader.downloader.SubscriptionNotifications
+import com.kuramanime.downloader.downloader.SubscriptionUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -67,7 +68,7 @@ class SubscriptionChecker(
         var withNew = 0
         var newCount = 0
         var queued = 0
-        val updates = mutableListOf<Pair<String, Int>>()
+        val updates = mutableListOf<SubscriptionUpdate>()
 
         for (subscription in active) {
             val episodes = try {
@@ -84,13 +85,23 @@ class SubscriptionChecker(
                 continue
             }
             val fresh = episodes.filter { it.number > subscription.lastEpisode }
+            val newestEpisode = fresh.maxByOrNull { it.number } ?: continue
             withNew++
             newCount += fresh.size
-            updates += subscription.animeTitle to fresh.size
 
-            if (subscription.mode == SubscriptionMode.AUTO) {
-                queued += queueDownloads(subscription, fresh)
+            val queuedHere = if (subscription.mode == SubscriptionMode.AUTO) {
+                queueDownloads(subscription, fresh)
+            } else {
+                0
             }
+            queued += queuedHere
+            updates += SubscriptionUpdate(
+                animeTitle = subscription.animeTitle,
+                animeUrl = subscription.animeUrl,
+                newEpisodeCount = fresh.size,
+                newestEpisode = newestEpisode,
+                queued = queuedHere
+            )
             subscriptions.setLastEpisode(subscription.id, newest)
             logger.info(
                 TAG,
@@ -99,7 +110,7 @@ class SubscriptionChecker(
         }
 
         if (updates.isNotEmpty() && settings.notificationsEnabled) {
-            notifications.notifyNewEpisodes(updates, queued)
+            notifications.notifyNewEpisodes(updates)
         }
 
         val result = SubscriptionCheckResult(

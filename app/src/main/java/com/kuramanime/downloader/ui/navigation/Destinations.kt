@@ -4,6 +4,18 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.kuramanime.downloader.R
 
+/**
+ * Episode yang diminta dibuka dari notifikasi episode baru.
+ *
+ * [MainActivity] mengambilnya dari intent lalu meneruskannya ke `KuramaApp`
+ * supaya aplikasi langsung membuka layar tautan episode tersebut.
+ */
+data class EpisodeTarget(
+    val episodeUrl: String,
+    val animeTitle: String,
+    val episodeNumber: Int
+)
+
 sealed class KuramaDestination(
     val route: String,
     @StringRes val titleRes: Int,

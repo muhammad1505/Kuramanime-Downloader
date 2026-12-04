@@ -12,8 +12,23 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.kuramanime.downloader.MainActivity
 import com.kuramanime.downloader.R
+import com.kuramanime.downloader.data.remote.AnimeEpisode
 
-/** Notifikasi ringkasan saat anime langganan punya episode baru. */
+/**
+ * Anime langganan yang punya episode baru.
+ *
+ * Tiap entri menjadi satu notifikasi sendiri supaya ketukan membuka episode
+ * terbarunya, bukan hanya ringkasan semua anime.
+ */
+data class SubscriptionUpdate(
+    val animeTitle: String,
+    val animeUrl: String,
+    val newEpisodeCount: Int,
+    val newestEpisode: AnimeEpisode,
+    val queued: Int = 0
+)
+
+/** Notifikasi episode baru per anime, lengkap dengan pintasan ke episodenya. */
 class SubscriptionNotifications(private val context: Context) {
 
     fun ensureChannel() {
@@ -32,47 +47,69 @@ class SubscriptionNotifications(private val context: Context) {
     }
 
     /**
-     * [updates] berisi judul anime dan jumlah episode barunya.
-     * [queued] adalah jumlah episode yang sudah masuk antrean unduhan.
+     * Satu notifikasi per anime. [SubscriptionUpdate.queued] adalah jumlah
+     * episode yang sudah masuk antrean unduhan untuk anime tersebut.
      */
-    fun notifyNewEpisodes(updates: List<Pair<String, Int>>, queued: Int) {
+    fun notifyNewEpisodes(updates: List<SubscriptionUpdate>) {
         if (updates.isEmpty() || !canPost()) {
             return
         }
         ensureChannel()
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
 
-        val total = updates.sumOf { it.second }
-        val animeList = updates
-            .sortedByDescending { it.second }
-            .take(MAX_LISTED)
-            .joinToString(", ") { (title, count) -> "$title ($count)" }
-        val text = buildString {
-            append(context.getString(R.string.notification_new_episodes_text, total, animeList))
-            if (queued > 0) {
-                append(' ')
-                append(context.getString(R.string.notification_new_episodes_queued, queued))
-            }
+        updates.forEach { update ->
+            val text = describe(update)
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                update.animeUrl.hashCode(),
+                episodeIntent(update),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_subscriptions)
+                .setContentTitle(update.animeTitle)
+                .setSubText(context.getString(R.string.notification_new_episodes_title))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(contentIntent)
+                .setAutoCancel(true)
+                .build()
+
+            manager.notify(update.animeUrl.hashCode(), notification)
         }
-
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_subscriptions)
-            .setContentTitle(context.getString(R.string.notification_new_episodes_title))
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true)
-            .build()
-
-        context.getSystemService(NotificationManager::class.java)
-            ?.notify(NOTIFICATION_ID, notification)
     }
+
+    private fun describe(update: SubscriptionUpdate): String = buildString {
+        append(
+            context.getString(
+                R.string.notification_new_episode_text,
+                update.newestEpisode.number.toString()
+            )
+        )
+        if (update.newEpisodeCount > 1) {
+            append(' ')
+            append(
+                context.getString(
+                    R.string.notification_new_episode_more,
+                    update.newEpisodeCount
+                )
+            )
+        }
+        if (update.queued > 0) {
+            append(' ')
+            append(context.getString(R.string.notification_new_episodes_queued, update.queued))
+        }
+        append(' ')
+        append(context.getString(R.string.notification_new_episode_open))
+    }
+
+    private fun episodeIntent(update: SubscriptionUpdate): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_EPISODE_URL, update.newestEpisode.url)
+            putExtra(MainActivity.EXTRA_EPISODE_TITLE, update.animeTitle)
+            putExtra(MainActivity.EXTRA_EPISODE_NUMBER, update.newestEpisode.number)
+        }
 
     private fun canPost(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -86,7 +123,5 @@ class SubscriptionNotifications(private val context: Context) {
 
     private companion object {
         const val CHANNEL_ID = "subscriptions"
-        const val NOTIFICATION_ID = 4332
-        const val MAX_LISTED = 3
     }
 }

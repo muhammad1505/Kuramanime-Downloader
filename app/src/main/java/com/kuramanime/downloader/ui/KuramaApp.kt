@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kuramanime.downloader.AppContainer
 import com.kuramanime.downloader.R
+import com.kuramanime.downloader.ui.navigation.EpisodeTarget
 import com.kuramanime.downloader.ui.navigation.KuramaDestination
 import com.kuramanime.downloader.ui.screens.about.AboutScreen
 import com.kuramanime.downloader.ui.screens.anime.AnimeDetailScreen
@@ -60,7 +62,11 @@ private val BRAND_LOGO_SIZE = 36.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KuramaApp(container: AppContainer) {
+fun KuramaApp(
+    container: AppContainer,
+    pendingEpisode: EpisodeTarget? = null,
+    onPendingEpisodeHandled: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStack.collectAsState()
     val currentDestination = KuramaDestination.fromRoute(backStack.lastOrNull()?.destination?.route)
@@ -89,6 +95,24 @@ fun KuramaApp(container: AppContainer) {
         navController.navigate("anime?url=${Uri.encode(animeUrl)}") {
             launchSingleTop = true
         }
+    }
+
+    // Notifikasi episode baru membawa satu episode tertentu. Tab Langganan
+    // ditaruh di bawahnya supaya tombol kembali mengarah ke daftar langganan,
+    // bukan langsung keluar aplikasi.
+    LaunchedEffect(pendingEpisode) {
+        val target = pendingEpisode ?: return@LaunchedEffect
+        navController.navigate(KuramaDestination.Subscriptions.route) {
+            popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
+            launchSingleTop = true
+        }
+        navController.navigate(
+            "episode?url=${Uri.encode(target.episodeUrl)}" +
+                "&title=${Uri.encode(target.animeTitle)}&ep=${target.episodeNumber}"
+        ) {
+            launchSingleTop = true
+        }
+        onPendingEpisodeHandled()
     }
 
     Scaffold(

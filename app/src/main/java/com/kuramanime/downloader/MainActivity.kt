@@ -1,6 +1,7 @@
 package com.kuramanime.downloader
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +24,7 @@ import com.kuramanime.downloader.data.preferences.AppSettings
 import com.kuramanime.downloader.data.preferences.resolveDark
 import com.kuramanime.downloader.ui.KuramaApp
 import com.kuramanime.downloader.ui.SplashScreen
+import com.kuramanime.downloader.ui.navigation.EpisodeTarget
 import com.kuramanime.downloader.ui.theme.KuramaTheme
 import kotlinx.coroutines.delay
 
@@ -32,10 +34,14 @@ class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /** Episode dari notifikasi yang belum dibuka; dibersihkan setelah dipakai. */
+    private val pendingEpisode = mutableStateOf<EpisodeTarget?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermission()
+        pendingEpisode.value = intent.episodeTarget()
 
         val container = (application as KuramaApplication).container
 
@@ -62,11 +68,26 @@ class MainActivity : ComponentActivity() {
                     if (splash) {
                         SplashScreen()
                     } else {
-                        KuramaApp(container = container)
+                        KuramaApp(
+                            container = container,
+                            pendingEpisode = pendingEpisode.value,
+                            onPendingEpisodeHandled = {
+                                pendingEpisode.value = null
+                                // Ekstra dibersihkan supaya perputaran layar
+                                // tidak membuka ulang episode yang sama.
+                                intent.removeExtra(EXTRA_EPISODE_URL)
+                            }
+                        )
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.episodeTarget()?.let { pendingEpisode.value = it }
     }
 
     private fun requestNotificationPermission() {
@@ -81,4 +102,22 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+
+    companion object {
+        const val EXTRA_EPISODE_URL = "com.kuramanime.downloader.episode_url"
+        const val EXTRA_EPISODE_TITLE = "com.kuramanime.downloader.episode_title"
+        const val EXTRA_EPISODE_NUMBER = "com.kuramanime.downloader.episode_number"
+    }
+}
+
+/** Ekstra episode dari notifikasi; null bila intent bukan dari notifikasi. */
+private fun Intent.episodeTarget(): EpisodeTarget? {
+    val url = getStringExtra(MainActivity.EXTRA_EPISODE_URL)
+        ?.takeIf { it.isNotBlank() }
+        ?: return null
+    return EpisodeTarget(
+        episodeUrl = url,
+        animeTitle = getStringExtra(MainActivity.EXTRA_EPISODE_TITLE).orEmpty(),
+        episodeNumber = getIntExtra(MainActivity.EXTRA_EPISODE_NUMBER, 0)
+    )
 }

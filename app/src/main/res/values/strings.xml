@@ -256,7 +256,7 @@
     <string name="settings_connections_note">Nilai awal 3. Naikkan hanya jika jaringan dan perangkat mendukung. Perangkat 4 GB RAM disarankan tetap di 3 sampai 4 koneksi.</string>
     <string name="settings_notifications_title">Notifikasi</string>
     <string name="settings_notifications">Aktifkan notifikasi</string>
-    <string name="settings_notifications_note">Preferensi disimpan sekarang. Pengiriman notifikasi episode baru aktif pada Tahap 5.</string>
+    <string name="settings_notifications_note">Satu notifikasi per anime saat ada episode baru; ketuk untuk membuka tautan episodenya.</string>
     <string name="settings_more_desc">Antrean gagal, statistik, log, dan tentang aplikasi</string>
     <string name="settings_autosave_note">Perubahan tersimpan otomatis.</string>
     <string name="settings_read_error">Gagal membaca pengaturan.</string>
@@ -312,6 +312,8 @@
     <string name="notification_channel_subscriptions">Episode baru</string>
     <string name="notification_channel_subscriptions_desc">Info saat anime langganan punya episode baru.</string>
     <string name="notification_new_episodes_title">Episode baru tersedia</string>
-    <string name="notification_new_episodes_text">%1$d episode baru: %2$s.</string>
+    <string name="notification_new_episode_text">Episode %1$s baru tersedia.</string>
+    <string name="notification_new_episode_more">%1$d episode baru sejak pemeriksaan terakhir.</string>
+    <string name="notification_new_episode_open">Ketuk untuk membuka tautan episode.</string>
     <string name="notification_new_episodes_queued">%1$d episode masuk antrean unduhan.</string>
 </resources>
