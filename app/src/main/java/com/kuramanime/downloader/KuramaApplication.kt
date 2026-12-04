@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
+import com.kuramanime.downloader.ui.screens.player.CinemaDnd
 import com.kuramanime.downloader.work.SubscriptionCheckWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,9 @@ class KuramaApplication : Application(), ImageLoaderFactory {
             "App",
             "Kuramanime Downloader ${BuildConfig.VERSION_NAME} dimulai"
         )
+        // Pemutar bisa berhenti mendadak saat DND aktif; pulihkan filter
+        // sebelum layar berikutnya sempat memakai ponsel dalam mode senyap.
+        CinemaDnd.restoreIfNeeded(this)
         // Baris unduhan dari versi lama bisa belum punya sampul. Lengkapi
         // diam-diam sekali per proses tanpa menahan pemeriksaan langganan.
         appScope.launch {

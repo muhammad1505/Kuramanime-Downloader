@@ -4,11 +4,14 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.view.LayoutInflater
 import android.view.TextureView
 import android.view.WindowManager
@@ -47,7 +50,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +63,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,12 +71,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,6 +117,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val REFERER = "https://kuramanime.com/"
@@ -117,6 +126,7 @@ private const val CONTROLS_TIMEOUT_MS = 4_000L
 private const val SEEK_STEP_MS = 10_000L
 private const val SEEK_SWIPE_MS = 90_000f
 private const val LANDSCAPE_START_MS = 1_500L
+private const val MAX_SUBTITLE_SYNC_MS = 5_000L
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 private val SLEEP_PRESETS = listOf(0, 15, 30, 45, 60, 90, 120)
@@ -176,8 +186,9 @@ private data class TrackOption(
  *
  * Tautan mirror diubah dulu menjadi berkas media langsung oleh [MediaResolver].
  * Kontrol memakai deck ala pemutar SamehadakuDL: top bar, transport tengah,
- * scrubber tipis, panel subtitle/audio/setelan, gestur kecerahan-volume-seek,
- * timer tidur, tangkapan layar, dan Picture-in-Picture.
+ * scrubber tipis, panel subtitle/audio/setelan, subtitle eksternal dengan
+ * sinkronisasi, gestur kecerahan-volume-seek, timer tidur, Cinema DND,
+ * tangkapan layar, dan Picture-in-Picture.
  *
  * Posisi tontonan disimpan ke [PlaybackPositionStore] dan
  * [WatchProgressRepository] agar episode yang sama bisa dilanjutkan.
@@ -271,11 +282,21 @@ private fun PlayerContent(
     val replayLabel = stringResource(R.string.player_replay)
     val endedLabel = stringResource(R.string.player_ended)
 
+    val preferences = remember(context) { PlayerPreferences(context) }
+    val scope = rememberCoroutineScope()
+    val dnd = remember(context) { CinemaDnd(context) }
+
     var attempt by remember { mutableIntStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    var aspectMode by remember { mutableStateOf(AspectMode.Fit) }
-    var subtitleSize by remember { mutableFloatStateOf(1f) }
+    var speed by remember { mutableFloatStateOf(preferences.speed) }
+    var aspectMode by remember {
+        mutableStateOf(
+            AspectMode.entries.firstOrNull { it.name == preferences.aspectMode }
+                ?: AspectMode.Fit
+        )
+    }
+    var subtitleSize by remember { mutableFloatStateOf(preferences.subtitleSize) }
+    var subtitleSyncMs by remember { mutableLongStateOf(preferences.subtitleSyncMs) }
     var controlsVisible by remember { mutableStateOf(true) }
     var fullscreen by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
@@ -300,6 +321,10 @@ private fun PlayerContent(
     var selectedTextOption by remember { mutableStateOf<TrackOption?>(null) }
     var selectedAudioOption by remember { mutableStateOf<TrackOption?>(null) }
     var subtitlesEnabled by remember { mutableStateOf(true) }
+    var externalSubtitleName by remember { mutableStateOf<String?>(null) }
+    var externalSubtitleCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    var subtitleLoading by remember { mutableStateOf(false) }
+    var dndActive by remember { mutableStateOf(dnd.isActive()) }
     var screenshotToken by remember { mutableIntStateOf(0) }
     var screenshotSaving by remember { mutableStateOf(false) }
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
@@ -308,6 +333,7 @@ private fun PlayerContent(
 
     val episodeValue = episodeNumber.takeIf { it > 0 }?.toDouble()
     val positionKey = resumeKey.ifBlank { media.url }
+    val externalSubtitleActive = externalSubtitleCues.isNotEmpty()
 
     val exoPlayer = remember(media, attempt) {
         val headers = mapOf("Referer" to REFERER) + media.headers
@@ -344,6 +370,58 @@ private fun PlayerContent(
     fun showBanner(iconRes: Int, bannerTitle: String, message: String? = null) {
         banner = PlayerBanner(iconRes, bannerTitle, message)
         bannerToken++
+    }
+
+    fun clearExternalSubtitle() {
+        externalSubtitleName = null
+        externalSubtitleCues = emptyList()
+    }
+
+    fun enableEmbeddedSubtitles() {
+        subtitlesEnabled = true
+        selectedTextOption = null
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .build()
+    }
+
+    fun toggleDnd() {
+        if (dndActive) {
+            dnd.wanted = false
+            dnd.release()
+            dndActive = false
+            showBanner(
+                R.drawable.ic_bell,
+                context.getString(R.string.player_dnd),
+                context.getString(R.string.player_dnd_off)
+            )
+            return
+        }
+        if (!dnd.hasAccess()) {
+            dnd.requestAccess()
+            showBanner(
+                R.drawable.ic_bell,
+                context.getString(R.string.player_dnd_permission),
+                context.getString(R.string.player_dnd_permission_note)
+            )
+            return
+        }
+        if (dnd.activate()) {
+            dnd.wanted = true
+            dndActive = true
+            showBanner(
+                R.drawable.ic_bell,
+                context.getString(R.string.player_dnd),
+                context.getString(R.string.player_dnd_on)
+            )
+        } else {
+            showBanner(
+                R.drawable.ic_bell,
+                context.getString(R.string.player_dnd),
+                context.getString(R.string.player_dnd_failed)
+            )
+        }
     }
 
     fun setBrightness(value: Float) {
@@ -463,6 +541,68 @@ private fun PlayerContent(
         }
     }
 
+    val subtitlePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) {
+            return@rememberLauncherForActivityResult
+        }
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        scope.launch {
+            subtitleLoading = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val name = subtitleDisplayName(context, uri)
+                    val text = context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        ?: error("Berkas subtitle tidak bisa dibaca")
+                    name to parseSubtitleContent(name, text)
+                }
+            }
+            subtitleLoading = false
+            result.onSuccess { (name, cues) ->
+                if (cues.isEmpty()) {
+                    showBanner(
+                        R.drawable.ic_subtitles,
+                        context.getString(R.string.player_subtitle_empty),
+                        context.getString(R.string.player_subtitle_empty_note)
+                    )
+                } else {
+                    externalSubtitleName = name
+                    externalSubtitleCues = cues
+                    subtitlesEnabled = false
+                    selectedTextOption = null
+                    exoPlayer.trackSelectionParameters =
+                        exoPlayer.trackSelectionParameters.buildUpon()
+                            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                            .build()
+                    showBanner(
+                        R.drawable.ic_subtitles,
+                        context.getString(R.string.player_subtitle_loaded),
+                        context.getString(
+                            R.string.player_subtitle_loaded_detail,
+                            name,
+                            cues.size
+                        )
+                    )
+                }
+            }.onFailure {
+                showBanner(
+                    R.drawable.ic_subtitles,
+                    context.getString(R.string.player_subtitle_failed),
+                    context.getString(R.string.player_subtitle_failed_note)
+                )
+            }
+        }
+    }
+
     val pipSupported = remember(context) { PlayerPip.isSupported(context) }
 
     fun enterPip() {
@@ -524,6 +664,8 @@ private fun PlayerContent(
         selectedTextOption = null
         selectedAudioOption = null
         subtitlesEnabled = true
+        clearExternalSubtitle()
+        subtitleLoading = false
         val saved = positions.positionMs(positionKey)
         if (saved > 0L) {
             exoPlayer.seekTo(saved)
@@ -560,6 +702,16 @@ private fun PlayerContent(
             delay(1_800L)
             banner = null
         }
+    }
+
+    LaunchedEffect(dnd) {
+        if (dnd.wanted && dnd.hasAccess()) {
+            dndActive = dnd.activate()
+        }
+    }
+
+    DisposableEffect(dnd) {
+        onDispose { dnd.release() }
     }
 
     LaunchedEffect(sleepDeadlineMs) {
@@ -664,6 +816,10 @@ private fun PlayerContent(
         saveProgress(force = true)
         if (!PlayerPip.inPip) {
             exoPlayer.pause()
+            // Filter sistem dipulihkan saat aplikasi ditinggalkan; preferensi
+            // pengguna tetap tersimpan untuk pemutaran berikutnya.
+            dnd.release()
+            dndActive = false
         }
     }
 
@@ -690,10 +846,11 @@ private fun PlayerContent(
         return
     }
 
-    val selectedTextLabel = if (!subtitlesEnabled) {
-        offLabel
-    } else {
-        tracks.selectedTextLabel(autoLabel, trackFallback)
+    val selectedTextLabel = when {
+        externalSubtitleActive -> externalSubtitleName
+            ?: stringResource(R.string.player_subtitle_external)
+        !subtitlesEnabled -> offLabel
+        else -> tracks.selectedTextLabel(autoLabel, trackFallback)
     }
     val selectedAudioLabel = tracks.selectedAudioLabel(autoLabel, trackFallback)
     val displayPosition = if (scrubbing) scrubPosition else positionMs
@@ -852,6 +1009,39 @@ private fun PlayerContent(
                 )
             }
 
+            if (externalSubtitleActive && !ended) {
+                val cue = activeSubtitleCue(
+                    cues = externalSubtitleCues,
+                    positionMs = displayPosition,
+                    offsetMs = subtitleSyncMs
+                )
+                if (cue != null) {
+                    Text(
+                        text = cue.text,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(
+                                start = 24.dp,
+                                end = 24.dp,
+                                bottom = if (controlsVisible) {
+                                    if (isLandscape) 132.dp else 176.dp
+                                } else {
+                                    36.dp
+                                }
+                            ),
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        style = TextStyle(
+                            fontSize = (16f * subtitleSize).sp,
+                            fontWeight = FontWeight.Medium,
+                            shadow = Shadow(Color.Black, blurRadius = 8f)
+                        )
+                    )
+                }
+            }
+
             banner?.let { current ->
                 PlayerBannerView(
                     banner = current,
@@ -978,6 +1168,7 @@ private fun PlayerContent(
                                 (aspectMode.ordinal + 1) % AspectMode.entries.size
                             ]
                             aspectMode = next
+                            preferences.aspectMode = next.name
                             showBanner(
                                 R.drawable.ic_aspect_ratio,
                                 context.getString(R.string.player_aspect_ratio),
@@ -1022,6 +1213,12 @@ private fun PlayerContent(
                         subtitlesEnabled = subtitlesEnabled,
                         selectedTextOption = selectedTextOption,
                         selectedAudioOption = selectedAudioOption,
+                        externalSubtitleName = externalSubtitleName,
+                        externalSubtitleActive = externalSubtitleActive,
+                        externalCueCount = externalSubtitleCues.size,
+                        subtitleSyncMs = subtitleSyncMs,
+                        subtitleLoading = subtitleLoading,
+                        dndActive = dndActive,
                         subtitleSize = subtitleSize,
                         speed = speed,
                         aspectMode = aspectMode,
@@ -1029,6 +1226,7 @@ private fun PlayerContent(
                         sleepRemainingMs = sleepRemainingMs,
                         pipSupported = pipSupported,
                         onSelectText = { option ->
+                            clearExternalSubtitle()
                             selectedTextOption = option
                             subtitlesEnabled = true
                             if (option == null) {
@@ -1051,6 +1249,7 @@ private fun PlayerContent(
                             }
                         },
                         onDisableText = {
+                            clearExternalSubtitle()
                             subtitlesEnabled = false
                             selectedTextOption = null
                             exoPlayer.trackSelectionParameters =
@@ -1059,6 +1258,42 @@ private fun PlayerContent(
                                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                                     .build()
                         },
+                        onPickSubtitle = {
+                            runCatching { subtitlePicker.launch(arrayOf("*/*")) }
+                                .onFailure {
+                                    showBanner(
+                                        R.drawable.ic_subtitles,
+                                        context.getString(R.string.player_subtitle_failed),
+                                        context.getString(R.string.player_subtitle_failed_note)
+                                    )
+                                }
+                        },
+                        onUseExternal = {
+                            if (externalSubtitleCues.isNotEmpty()) {
+                                subtitlesEnabled = false
+                                selectedTextOption = null
+                                exoPlayer.trackSelectionParameters =
+                                    exoPlayer.trackSelectionParameters.buildUpon()
+                                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                        .build()
+                            }
+                        },
+                        onRemoveExternal = {
+                            clearExternalSubtitle()
+                            enableEmbeddedSubtitles()
+                        },
+                        onSubtitleSync = { delta ->
+                            val next = (subtitleSyncMs + delta)
+                                .coerceIn(-MAX_SUBTITLE_SYNC_MS, MAX_SUBTITLE_SYNC_MS)
+                            subtitleSyncMs = next
+                            preferences.subtitleSyncMs = next
+                        },
+                        onSubtitleSyncReset = {
+                            subtitleSyncMs = 0L
+                            preferences.subtitleSyncMs = 0L
+                        },
+                        onToggleDnd = ::toggleDnd,
                         onSelectAudio = { option ->
                             selectedAudioOption = option
                             exoPlayer.trackSelectionParameters = if (option == null) {
@@ -1076,9 +1311,13 @@ private fun PlayerContent(
                                     .build()
                             }
                         },
-                        onSubtitleSize = { subtitleSize = it },
+                        onSubtitleSize = {
+                            subtitleSize = it
+                            preferences.subtitleSize = it
+                        },
                         onSpeed = { value ->
                             speed = value
+                            preferences.speed = value
                             exoPlayer.setPlaybackSpeed(value)
                             showBanner(
                                 R.drawable.ic_speed,
@@ -1091,6 +1330,7 @@ private fun PlayerContent(
                         },
                         onAspect = { mode ->
                             aspectMode = mode
+                            preferences.aspectMode = mode.name
                             showBanner(
                                 R.drawable.ic_aspect_ratio,
                                 context.getString(R.string.player_aspect_ratio),
@@ -1501,6 +1741,12 @@ private fun PlayerPanel(
     subtitlesEnabled: Boolean,
     selectedTextOption: TrackOption?,
     selectedAudioOption: TrackOption?,
+    externalSubtitleName: String?,
+    externalSubtitleActive: Boolean,
+    externalCueCount: Int,
+    subtitleSyncMs: Long,
+    subtitleLoading: Boolean,
+    dndActive: Boolean,
     subtitleSize: Float,
     speed: Float,
     aspectMode: AspectMode,
@@ -1510,6 +1756,12 @@ private fun PlayerPanel(
     onSelectText: (TrackOption?) -> Unit,
     onDisableText: () -> Unit,
     onSelectAudio: (TrackOption?) -> Unit,
+    onPickSubtitle: () -> Unit,
+    onUseExternal: () -> Unit,
+    onRemoveExternal: () -> Unit,
+    onSubtitleSync: (Long) -> Unit,
+    onSubtitleSyncReset: () -> Unit,
+    onToggleDnd: () -> Unit,
     onSubtitleSize: (Float) -> Unit,
     onSpeed: (Float) -> Unit,
     onAspect: (AspectMode) -> Unit,
@@ -1593,14 +1845,28 @@ private fun PlayerPanel(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
+                            SettingsActionRow(
+                                iconRes = R.drawable.ic_subtitles,
+                                label = stringResource(R.string.player_subtitle_pick),
+                                onClick = onPickSubtitle
+                            )
+                            if (subtitleLoading) {
+                                Text(
+                                    text = stringResource(R.string.player_subtitle_loading),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             TrackChoiceRow(
                                 label = offLabel,
-                                selected = !subtitlesEnabled,
+                                selected = !subtitlesEnabled && !externalSubtitleActive,
                                 onClick = onDisableText
                             )
                             TrackChoiceRow(
                                 label = autoLabel,
-                                selected = subtitlesEnabled && selectedTextOption == null,
+                                selected = subtitlesEnabled &&
+                                    !externalSubtitleActive &&
+                                    selectedTextOption == null,
                                 onClick = { onSelectText(null) }
                             )
                             if (textOptions.isEmpty()) {
@@ -1614,9 +1880,61 @@ private fun PlayerPanel(
                                 TrackChoiceRow(
                                     label = option.label,
                                     selected = subtitlesEnabled &&
+                                        !externalSubtitleActive &&
                                         option.sameAs(selectedTextOption),
                                     onClick = { onSelectText(option) }
                                 )
+                            }
+                            if (externalSubtitleName != null) {
+                                Spacer(Modifier.height(4.dp))
+                                TrackChoiceRow(
+                                    label = stringResource(
+                                        R.string.player_subtitle_external_active,
+                                        externalSubtitleName
+                                    ),
+                                    selected = externalSubtitleActive,
+                                    onClick = onUseExternal
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.player_subtitle_loaded_detail,
+                                        externalSubtitleName,
+                                        externalCueCount
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = stringResource(R.string.player_subtitle_sync),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    TextButton(onClick = { onSubtitleSync(-100L) }) {
+                                        Text(stringResource(R.string.player_subtitle_sync_earlier))
+                                    }
+                                    Text(
+                                        text = formatSubtitleSync(subtitleSyncMs),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    TextButton(onClick = { onSubtitleSync(100L) }) {
+                                        Text(stringResource(R.string.player_subtitle_sync_later))
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(onClick = onSubtitleSyncReset) {
+                                        Text(stringResource(R.string.player_subtitle_sync_reset))
+                                    }
+                                    TextButton(onClick = onRemoveExternal) {
+                                        Text(stringResource(R.string.player_subtitle_remove))
+                                    }
+                                }
+                                PanelNote(stringResource(R.string.player_subtitle_sync_note))
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -1646,6 +1964,7 @@ private fun PlayerPanel(
                                     )
                                 }
                             }
+                            PanelNote(stringResource(R.string.player_subtitle_pick_note))
                             PanelNote(stringResource(R.string.player_panel_note))
                         }
                         PlayerTab.Audio -> {
@@ -1750,6 +2069,45 @@ private fun PlayerPanel(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = onToggleDnd)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_bell),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.player_dnd),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (dndActive) {
+                                                R.string.player_dnd_on
+                                            } else {
+                                                R.string.player_dnd_off
+                                            }
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = dndActive,
+                                    onCheckedChange = { onToggleDnd() }
+                                )
+                            }
+                            PanelNote(stringResource(R.string.player_dnd_note))
                             Text(
                                 text = stringResource(R.string.player_panel_actions),
                                 style = MaterialTheme.typography.titleSmall,
@@ -2089,6 +2447,22 @@ private fun formatTime(ms: Long): String {
 private fun formatDelta(ms: Long): String {
     val sign = if (ms >= 0L) "+" else "-"
     return sign + formatTime(abs(ms))
+}
+
+private fun formatSubtitleSync(ms: Long): String =
+    if (ms == 0L) "0 ms" else String.format(Locale.US, "%+d ms", ms)
+
+private fun subtitleDisplayName(context: Context, uri: Uri): String {
+    val queried = runCatching {
+        context.contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+    }.getOrNull()
+    return queried?.takeIf { it.isNotBlank() }
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        ?: "subtitle"
 }
 
 private fun setSystemBarsHidden(activity: Activity, hidden: Boolean) {
