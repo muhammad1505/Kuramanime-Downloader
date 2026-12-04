@@ -9,6 +9,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 
@@ -35,6 +36,8 @@ class MediaResolver(
     private val client: OkHttpClient,
     private val logger: FileLogger
 ) {
+    private val gofileResolver = GofileResolver(client, logger)
+
     /** @throws SiteException bila tautan halaman tidak bisa diubah menjadi media. */
     suspend fun resolve(url: String): ResolvedMedia = withContext(Dispatchers.IO) {
         val host = hostOf(url)
@@ -44,7 +47,7 @@ class MediaResolver(
             host == "drive.google.com" || host == "docs.google.com" -> resolveGoogleDrive(url)
             host.endsWith("mediafire.com") -> resolveMediaFire(url)
             host.endsWith("dropbox.com") -> resolveDropbox(url)
-            host.endsWith("gofile.io") -> resolveGofile(url)
+            host.endsWith("gofile.io") -> gofileResolver.resolve(url)
             host.endsWith("acefile.co") -> resolveAcefile(url)
             host.endsWith("krakenfiles.com") -> resolveKrakenfiles(url)
             host.isMegaHost() -> throw SiteException(
@@ -176,55 +179,101 @@ class MediaResolver(
         return ResolvedMedia("$url${separator}dl=1")
     }
 
-    /** Ambil berkas terbesar dari folder publik Gofile. */
-    private fun resolveGofile(url: String): ResolvedMedia {
-        val uri = runCatching { URI(url) }.getOrNull()
-            ?: throw SiteException("Tautan Gofile tidak dikenali.")
-        val code = GOFILE_PATH.find(uri.path.orEmpty())?.groupValues?.get(1)
-            ?: uri.query.orEmpty().split('&')
-                .firstOrNull { it.startsWith("c=") }
-                ?.substringAfter("c=")
-                ?.takeIf { it.isNotBlank() }
-            ?: throw SiteException("Kode folder Gofile tidak ditemukan.")
+    /**
+     * Halaman Acefile -> endpoint mirror gratis -> tautan langsung.
+     *
+     * Acefile hanya memberi tautan bila mirror gratis sedang tersedia; bila
+     * tidak, unduhan memang harus lewat login. Cookie dari halaman berkas tetap
+     * dikirim karena mirror memeriksa sesi yang sama.
+     */
+    private fun resolveAcefile(url: String): ResolvedMedia {
+        val path = runCatching { URI(url).path.orEmpty() }.getOrDefault("")
+        val fileId = ACEFILE_PATH.find(path)?.groupValues?.get(1)
+            ?: throw SiteException("Tautan Acefile tidak dikenali.")
+        val pageUrl = "https://acefile.co/f/$fileId"
 
-        val body = runCatching {
-            get(
-                "https://api.gofile.io/contents/$code?wt=$GOFILE_TOKEN",
-                mapOf("Accept" to "application/json")
-            )
-        }.getOrElse { error -> throw SiteException("API Gofile gagal: ${error.message}") }
-        val children = runCatching {
-            JSONObject(body).optJSONObject("data")?.optJSONObject("children")
-        }.getOrNull() ?: throw SiteException("Jawaban Gofile tidak berisi daftar berkas.")
-
-        var bestUrl: String? = null
-        var bestSize = -1L
-        for (key in children.keys()) {
-            val item = children.optJSONObject(key) ?: continue
-            if (!item.optString("type").equals("file", ignoreCase = true)) {
-                continue
+        val pageRequest = Request.Builder()
+            .url(pageUrl)
+            .header("User-Agent", SITE_USER_AGENT)
+            .header("Accept", HTML_ACCEPT)
+            .build()
+        var cookies = ""
+        val page = runCatching { client.newCall(pageRequest).execute() }
+            .getOrElse { error ->
+                throw SiteException("Gagal menghubungi Acefile: ${error.message}")
             }
-            val link = item.optString("link")
-            if (!link.startsWith("http")) {
-                continue
+        page.use { response ->
+            cookies = response.headers("Set-Cookie")
+                .map { it.substringBefore(';').trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString("; ")
+            if (response.code == 404 || response.code == 410 || response.code == 451) {
+                throw SiteException("Berkas sudah dihapus dari Acefile.")
             }
-            val size = item.optString("size").toLongOrNull() ?: 0L
-            if (size > bestSize) {
-                bestSize = size
-                bestUrl = link
+            if (!response.isSuccessful) {
+                throw SiteException("Acefile mengembalikan kode ${response.code}.")
+            }
+            val body = response.body?.string().orEmpty().lowercase()
+            if ("no-login-dl" !in body && ACEFILE_DEAD_MARKERS.any { it in body }) {
+                throw SiteException("Berkas sudah dihapus atau tautannya tidak valid di Acefile.")
             }
         }
 
-        val direct = bestUrl ?: throw SiteException("Berkas Gofile tidak ditemukan atau folder kosong.")
-        return ResolvedMedia(direct, mapOf("Referer" to url))
+        val mirrorRequest = Request.Builder()
+            .url("https://acefile.co/service/mirror_download/$fileId")
+            .header("User-Agent", SITE_USER_AGENT)
+            .header("Accept", "application/json")
+            .header("Referer", pageUrl)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .apply { if (cookies.isNotEmpty()) header("Cookie", cookies) }
+            .build()
+        val mirror = runCatching { client.newCall(mirrorRequest).execute() }
+            .getOrElse { error ->
+                throw SiteException("Gagal menghubungi mirror Acefile: ${error.message}")
+            }
+        return mirror.use { response ->
+            if (response.code == 404 || response.code == 410 || response.code == 451) {
+                throw SiteException("Berkas sudah dihapus dari Acefile.")
+            }
+            if (response.code == 429) {
+                throw SiteException("Terkena limit Acefile, coba lagi nanti.")
+            }
+            if (!response.isSuccessful) {
+                throw SiteException("Acefile mengembalikan kode ${response.code}.")
+            }
+            val body = response.body?.string().orEmpty()
+            val direct = runCatching { acefileDirectLink(body) }.getOrNull()
+                ?: throw SiteException(
+                    "Acefile hanya menyediakan unduhan lewat login " +
+                        "(mirror gratis belum tersedia)."
+                )
+            ResolvedMedia(
+                url = direct,
+                headers = if (cookies.isBlank()) emptyMap() else mapOf("Cookie" to cookies)
+            )
+        }
     }
 
-    private fun resolveAcefile(url: String): ResolvedMedia {
-        val html = runCatching { get(url) }
-            .getOrElse { error -> throw SiteException("Gagal membuka Acefile: ${error.message}") }
-        val direct = firstLink(html, ACEFILE_PATTERNS)?.takeIf { it.startsWith("http") }
-            ?: throw SiteException("Tautan unduh Acefile tidak ditemukan.")
-        return ResolvedMedia(direct, mapOf("Referer" to url))
+    /** Jawaban mirror berupa array JSON atau objek berisi kunci `AceFile`. */
+    private fun acefileDirectLink(body: String): String? {
+        val text = body.trim()
+        if (text.isEmpty()) return null
+
+        val direct = when {
+            text.startsWith("[") -> {
+                val array = JSONArray(text)
+                if (array.length() == 0) null else array.optJSONObject(0)?.optString("direct")
+            }
+            else -> {
+                val array = JSONObject(text).optJSONArray("AceFile")
+                if (array == null || array.length() == 0) {
+                    null
+                } else {
+                    array.optJSONObject(0)?.optString("direct")
+                }
+            }
+        }
+        return direct?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
     }
 
     private fun resolveKrakenfiles(url: String): ResolvedMedia {
@@ -299,7 +348,6 @@ class MediaResolver(
     private companion object {
         const val TAG = "Resolver"
         const val KURAMADRIVE_AUTH = "Dll5gl7Vo8MyAKbGotIhr5OFi8JxMo4JD0oPS"
-        const val GOFILE_TOKEN = "4fd6sg89d7s6"
         const val KRAKENFILES_BASE = "https://krakenfiles.com/"
         const val HTML_ACCEPT =
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
@@ -311,20 +359,13 @@ class MediaResolver(
             RegexOption.IGNORE_CASE
         )
         val PIXELDRAIN_PATH = Regex("^/(u|d)/([A-Za-z0-9_-]+)")
-        val GOFILE_PATH = Regex("^/d/([A-Za-z0-9_-]+)")
-        val ACEFILE_PATTERNS = listOf(
-            Regex(
-                """href="(https?://[^"]*acefile[^"]*/download/[^"]+)""",
-                RegexOption.IGNORE_CASE
-            ),
-            Regex(
-                """"(https?://[^"]*dl\d*\.acefile\.co/[^"]+)"""",
-                RegexOption.IGNORE_CASE
-            ),
-            Regex(
-                """data-url="(https?://[^"]*acefile[^"]+)""",
-                RegexOption.IGNORE_CASE
-            )
+        val ACEFILE_PATH = Regex("^/f/([A-Za-z0-9]+)", RegexOption.IGNORE_CASE)
+        val ACEFILE_DEAD_MARKERS = listOf(
+            "file has been removed",
+            "file has been deleted",
+            "file not found",
+            "file does not exist",
+            "this file was deleted"
         )
         val KRAKENFILES_PATTERNS = listOf(
             Regex(

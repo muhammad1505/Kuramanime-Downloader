@@ -11,6 +11,7 @@ import com.kuramanime.downloader.data.remote.EpisodeLinkLoader
 import com.kuramanime.downloader.data.remote.EpisodeMirror
 import com.kuramanime.downloader.data.remote.KuramaHttpClient
 import com.kuramanime.downloader.data.remote.MirrorExtractor
+import com.kuramanime.downloader.data.remote.SiteException
 import java.net.URLEncoder
 
 /** Akses data anime dari situs sumber. */
@@ -111,14 +112,34 @@ class AnimeRepository(
             emptyList()
         }
 
-        val mirrors = (staticMirrors + dynamicMirrors)
-            .distinctBy { mirror -> mirror.quality to mirror.url }
+        // Tombol pada HTML awal belum tentu punya tautan. Entri tanpa URL hanya
+        // dipertahankan bila tidak ada tautan sama sekali untuk kualitas dan
+        // label yang sama, supaya daftar tidak berisi baris ganda yang sebagian
+        // kosong dan sebagian bertautan.
+        val all = staticMirrors + dynamicMirrors
+        val labelsWithUrl = all.filter { it.url != null }
+            .map { mirror -> mirror.quality to mirror.label }
+            .toSet()
+        val seenUrls = mutableSetOf<String>()
+        val mirrors = all.filter { mirror ->
+            val url = mirror.url
+            if (url == null) {
+                (mirror.quality to mirror.label) !in labelsWithUrl
+            } else {
+                seenUrls.add(url)
+            }
+        }
         logger.info(
             TAG,
             "Tautan episode $episodeUrl: statis ${staticMirrors.size}, " +
                 "dinamis ${dynamicMirrors.size}, dengan URL ${mirrors.count { it.url != null }}" +
                 (dynamicError?.let { ", gagal: $it" } ?: "")
         )
+
+        if (mirrors.none { it.url != null }) {
+            val reason = dynamicError?.let { " ($it)" }.orEmpty()
+            throw SiteException(NOT_READY_MESSAGE + reason)
+        }
         return mirrors
     }
 
@@ -127,5 +148,8 @@ class AnimeRepository(
         const val MAX_EPISODE_PAGES = 30
         const val ERROR_MARKER = "Terjadi kesalahan saat mengambil tautan unduh"
         const val READY_MARKER = "Tautan unduh sudah tersedia"
+        const val NOT_READY_MESSAGE =
+            "Situs belum memuat tautan unduhan untuk episode ini. Episode baru " +
+                "biasanya butuh beberapa menit; tekan coba lagi sebentar lagi."
     }
 }

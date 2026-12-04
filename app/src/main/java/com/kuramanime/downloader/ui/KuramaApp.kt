@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +36,6 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kuramanime.downloader.AppContainer
@@ -62,29 +62,23 @@ private val BRAND_LOGO_SIZE = 36.dp
 @Composable
 fun KuramaApp(container: AppContainer) {
     val navController = rememberNavController()
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = KuramaDestination.fromRoute(backStackEntry?.destination?.route)
+    val backStack by navController.currentBackStack.collectAsState()
+    val currentDestination = KuramaDestination.fromRoute(backStack.lastOrNull()?.destination?.route)
     val isHome = currentDestination?.route == KuramaDestination.Home.route
-    // Layar turunan tetap menandai tab asalnya supaya bottom bar tidak kosong.
-    val selectedTab = when (currentDestination) {
-        KuramaDestination.More,
-        KuramaDestination.FailedQueue,
-        KuramaDestination.Stats,
-        KuramaDestination.Logs,
-        KuramaDestination.About -> KuramaDestination.Settings
-        KuramaDestination.Search,
-        KuramaDestination.AnimeDetail,
-        KuramaDestination.EpisodeLinks,
-        KuramaDestination.Player -> KuramaDestination.Home
-        else -> currentDestination
+    // Tab aktif mengikuti layar tingkat atas terakhir pada back stack, sehingga
+    // layar turunan (detail episode, pemutar, Log, ...) tetap menandai tab
+    // asalnya dan tidak dipaksa ke Beranda.
+    val selectedTab = backStack.asReversed().firstNotNullOfOrNull { entry ->
+        KuramaDestination.topLevel.firstOrNull { it.route == entry.destination.route }
     }
 
     fun navigate(destination: KuramaDestination) {
         if (destination.isTopLevel) {
+            // Setiap ketukan tab membuka layar utama tab itu, bukan layar turunan
+            // terakhir yang tersimpan (mis. Pengaturan -> Log).
             navController.navigate(destination.route) {
-                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
                 launchSingleTop = true
-                restoreState = true
             }
         } else {
             navController.navigate(destination.route) { launchSingleTop = true }

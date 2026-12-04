@@ -110,7 +110,7 @@ Sebelum mengubah kode:
 
 - Tema utama dark cinematic dengan aksen ungu (`ui/theme/Theme.kt`). Tema terang sudah tersedia.
 - Poster memakai Coil (`ui/components/Poster.kt`) dengan User-Agent situs; sediakan latar gradien agar tetap rapi bila gambar gagal dimuat.
-- Navigasi memakai `KuramaDestination` dan bottom bar 5 menu sesuai desain: Beranda, Unduhan, Riwayat, Langganan, Pengaturan. Pencarian dibuka dari ikon di app bar Beranda; menu Lainnya dibuka dari Pengaturan. Layar turunan menandai tab asalnya (Pencarian/detail/pemutar → Beranda; Lainnya/antrean gagal/statistik/log/tentang → Pengaturan) agar bottom bar tidak kehilangan pilihan.
+- Navigasi memakai `KuramaDestination` dan bottom bar 5 menu sesuai desain: Beranda, Unduhan, Riwayat, Langganan, Pengaturan. Pencarian dibuka dari ikon di app bar Beranda; menu Lainnya dibuka dari Pengaturan. Tab aktif ditentukan dari layar tingkat atas terakhir pada back stack, jadi layar turunan menandai tab asalnya tanpa pemetaan tetap ke Beranda. Setiap ketukan menu bottom bar membuka layar utama tab itu (`popUpTo` ke start + `launchSingleTop`, tanpa `restoreState`); jangan mengaktifkan `restoreState` lagi karena Pengaturan akan terbuka di layar turunan terakhir (mis. Log) setelah berpindah tab.
 - Splash singkat di `ui/SplashScreen.kt` (logo, wordmark, tagline, bilah kemajuan) tampil ±1,1 detik dari `MainActivity` sebelum `KuramaApp`; tidak memakai pustaka splash tambahan.
 - Layar yang sudah ada: Home, Search, AnimeDetail, EpisodeLinks, Downloads, Subscriptions, More, History, FailedQueue, Stats, Logs, Settings, About.
 - Layar yang direncanakan: Pemutar video, Backup & restore.
@@ -128,7 +128,7 @@ Sebelum mengubah kode:
 - Hal yang wajib ditangani: judul & URL anime, daftar episode lintas halaman, detail episode, mirror/kualitas, perubahan domain situs, serta error yang bisa dipahami pengguna.
 - Jangan mengarang URL, selector, atau hasil scraping. Jangan menganggap semua konten tersedia dari HTML statis; sebagian tombol unduhan dirender JavaScript.
 - Jangan menyimpan token/kredensial rahasia di source code, dan jangan melewati autentikasi, CAPTCHA, DRM, atau pembatasan akses.
-- Resolver per layanan dipisah agar mudah diperbaiki.
+- Resolver per layanan dipisah agar mudah diperbaiki. `GofileResolver.kt` (port proyek SamehadakuDL) membuat akun tamu `POST https://api.gofile.io/accounts`, mengirim `X-Website-Token` (SHA-256 user-agent + bahasa + token akun + slot 4 jam + salt; salt diekstrak dari `https://gofile.io/js/wt.obf.js`, cadangan `KNOWN_SALTS`), lalu memilih berkas terbesar dan mengembalikan cookie `accountToken`. Acefile memakai `GET /f/<id>` untuk cookie lalu `GET /service/mirror_download/<id>`; mirror kosong berarti unduhan hanya tersedia lewat login.
 
 ---
 
