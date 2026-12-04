@@ -15,6 +15,7 @@ import com.kuramanime.downloader.data.repository.AnimeRepository
 import com.kuramanime.downloader.data.repository.DashboardRepository
 import com.kuramanime.downloader.data.repository.DownloadRepository
 import com.kuramanime.downloader.data.repository.HistoryRepository
+import com.kuramanime.downloader.data.repository.PosterBackfill
 import com.kuramanime.downloader.data.repository.SubscriptionChecker
 import com.kuramanime.downloader.data.repository.SubscriptionRepository
 import com.kuramanime.downloader.data.repository.WatchProgressRepository
@@ -71,6 +72,12 @@ class AppContainer(context: Context) {
         logger = logger
     )
     val historyRepository = HistoryRepository(database.historyDao())
+    val posterBackfill = PosterBackfill(
+        downloadDao = database.downloadDao(),
+        historyDao = database.historyDao(),
+        animeRepository = animeRepository,
+        logger = logger
+    )
     val watchProgressRepository = WatchProgressRepository(database.watchProgressDao())
     val dashboardRepository = DashboardRepository(
         subscriptionDao = database.subscriptionDao(),

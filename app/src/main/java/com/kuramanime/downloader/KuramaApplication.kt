@@ -26,6 +26,11 @@ class KuramaApplication : Application(), ImageLoaderFactory {
             "App",
             "Kuramanime Downloader ${BuildConfig.VERSION_NAME} dimulai"
         )
+        // Baris unduhan dari versi lama bisa belum punya sampul. Lengkapi
+        // diam-diam sekali per proses tanpa menahan pemeriksaan langganan.
+        appScope.launch {
+            runCatching { container.posterBackfill.runOnce() }
+        }
         // Pemeriksaan episode langganan berjalan saat aplikasi dibuka dan
         // dibatasi intervalnya oleh SubscriptionChecker.
         appScope.launch {

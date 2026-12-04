@@ -78,6 +78,13 @@ interface DownloadDao {
     )
     suspend fun fillPosterByTitle(animeTitle: String, posterUrl: String)
 
+    @Query(
+        "SELECT * FROM downloads WHERE (posterUrl IS NULL OR posterUrl = '') " +
+            "AND episodeUrl IS NOT NULL AND episodeUrl != '' " +
+            "ORDER BY createdAt DESC LIMIT :limit"
+    )
+    suspend fun missingPosters(limit: Int): List<DownloadEntity>
+
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun deleteById(id: Long)
 

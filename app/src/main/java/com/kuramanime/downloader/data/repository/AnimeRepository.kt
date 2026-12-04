@@ -68,6 +68,24 @@ class AnimeRepository(
         return result
     }
 
+    /**
+     * Sampul untuk baris unduhan lama yang belum menyimpan poster. Halaman
+     * episode hanya membawa `og:image`; halaman anime yang sama punya gambar
+     * situs, jadi URL anime diturunkan dari URL episode lebih dulu.
+     */
+    suspend fun posterForEpisode(episodeUrl: String): String? {
+        val animeUrl = episodeUrl.substringBefore("/episode/", episodeUrl)
+        val target = if (animeUrl != episodeUrl) animeUrl else episodeUrl
+        val fetched = http.fetchPage(target, referer = episodeUrl)
+        return AnimeScraper.parsePosterPage(fetched.html, fetched.finalUrl)
+            ?: if (target != episodeUrl) {
+                val fallback = http.fetchPage(episodeUrl, referer = episodeUrl)
+                AnimeScraper.parsePosterPage(fallback.html, fallback.finalUrl)
+            } else {
+                null
+            }
+    }
+
     suspend fun animeDetail(animeUrl: String): AnimeDetail {
         val episodes = LinkedHashMap<Int, String>()
         val visited = mutableSetOf<String>()

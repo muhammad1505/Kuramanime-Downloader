@@ -274,13 +274,23 @@ object AnimeScraper {
             .filter { it.isNotBlank() }
             .distinct()
 
+    /**
+     * URL sampul dari halaman anime atau episode. Halaman anime memakai
+     * gambar milik situs; `og:image` menjadi cadangan untuk halaman episode
+     * yang tidak menampilkan blok detail.
+     */
+    fun parsePosterPage(html: String, pageUrl: String): String? =
+        extractPoster(Jsoup.parse(html, pageUrl))
+
     private fun extractPoster(document: Document): String? {
-        val og = cleanText(document.selectFirst(OG_IMAGE)?.absUrl("content"))
-            ?.takeIf { it.isNotBlank() }
-        if (og != null) {
-            return og
+        val site = cleanText(
+            document.selectFirst(".anime__details__pic, .anime__details__pic__mobile")
+                ?.absUrl("data-setbg")
+        )?.takeIf { it.isNotBlank() }
+        if (site != null) {
+            return site
         }
-        return cleanText(document.selectFirst(".anime__details__pic")?.absUrl("data-setbg"))
+        return cleanText(document.selectFirst(OG_IMAGE)?.absUrl("content"))
             ?.takeIf { it.isNotBlank() }
     }
 
