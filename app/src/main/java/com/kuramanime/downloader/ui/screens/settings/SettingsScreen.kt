@@ -30,7 +30,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -506,7 +505,7 @@ private fun ConnectionsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_connections_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = stringResource(
                         R.string.settings_connections_value,
@@ -515,15 +514,19 @@ private fun ConnectionsDialog(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Slider(
-                    value = value,
-                    onValueChange = onValueChange,
-                    valueRange = SettingsSanitizer.MIN_CONNECTIONS.toFloat()..
-                        SettingsSanitizer.MAX_CONNECTIONS.toFloat(),
-                    // Slider kontinu membuat gerakan jempol halus; nilai
-                    // dibulatkan saat disimpan.
-                    steps = 0
-                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    (SettingsSanitizer.MIN_CONNECTIONS..SettingsSanitizer.MAX_CONNECTIONS)
+                        .forEach { option ->
+                            FilterChip(
+                                selected = value.roundToInt() == option,
+                                onClick = { onValueChange(option.toFloat()) },
+                                label = { Text(option.toString()) }
+                            )
+                        }
+                }
                 Text(
                     text = stringResource(R.string.settings_connections_note),
                     style = MaterialTheme.typography.bodySmall,

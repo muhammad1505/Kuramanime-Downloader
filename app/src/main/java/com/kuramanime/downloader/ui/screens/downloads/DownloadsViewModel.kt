@@ -4,11 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kuramanime.downloader.data.local.entity.DownloadEntity
 import com.kuramanime.downloader.data.repository.DownloadRepository
+import com.kuramanime.downloader.downloader.DownloadStorage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class DownloadsUiState(
     val isLoading: Boolean = true,
@@ -16,7 +20,10 @@ data class DownloadsUiState(
     val error: String? = null
 )
 
-class DownloadsViewModel(private val repository: DownloadRepository) : ViewModel() {
+class DownloadsViewModel(
+    private val repository: DownloadRepository,
+    private val storage: DownloadStorage
+) : ViewModel() {
     val uiState: StateFlow<DownloadsUiState> = repository.downloads
         .map { downloads -> DownloadsUiState(isLoading = false, downloads = downloads) }
         .catch {
@@ -37,4 +44,14 @@ class DownloadsViewModel(private val repository: DownloadRepository) : ViewModel
     fun cancel(id: Long) = repository.cancel(id)
 
     fun remove(id: Long) = repository.remove(id)
+
+    /** Mencari URI berkas selesai agar bisa langsung diputar dari daftar unduhan. */
+    fun resolveUri(download: DownloadEntity, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                storage.findFileUri(download.folderUri, download.fileName.orEmpty())
+            }
+            onResult(uri)
+        }
+    }
 }

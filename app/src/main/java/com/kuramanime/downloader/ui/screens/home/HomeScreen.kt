@@ -26,7 +26,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuramanime.downloader.AppContainer
 import com.kuramanime.downloader.R
+import com.kuramanime.downloader.data.local.entity.WatchProgressEntity
 import com.kuramanime.downloader.data.remote.AnimeCard
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.LoadingScreen
@@ -53,12 +56,14 @@ import com.kuramanime.downloader.ui.navigation.KuramaDestination
 import com.kuramanime.downloader.ui.theme.HeroGradientEnd
 import com.kuramanime.downloader.ui.theme.HeroGradientStart
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
+import com.kuramanime.downloader.util.formatEpisode
 
 @Composable
 fun HomeScreen(
     container: AppContainer,
     onNavigate: (KuramaDestination) -> Unit,
-    onOpenAnime: (String) -> Unit
+    onOpenAnime: (String) -> Unit,
+    onContinueWatching: (WatchProgressEntity) -> Unit
 ) {
     val viewModel: HomeViewModel = viewModel(factory = AppViewModelProvider.home(container))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -72,7 +77,8 @@ fun HomeScreen(
             onStart = { onNavigate(KuramaDestination.Search) },
             onSeeAllLatest = { onNavigate(KuramaDestination.Ongoing) },
             onRetryLatest = viewModel::loadLatest,
-            onOpenAnime = onOpenAnime
+            onOpenAnime = onOpenAnime,
+            onContinueWatching = onContinueWatching
         )
     }
 }
@@ -83,7 +89,8 @@ private fun HomeContent(
     onStart: () -> Unit,
     onSeeAllLatest: () -> Unit,
     onRetryLatest: () -> Unit,
-    onOpenAnime: (String) -> Unit
+    onOpenAnime: (String) -> Unit,
+    onContinueWatching: (WatchProgressEntity) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -96,6 +103,15 @@ private fun HomeContent(
                 onStart = onStart,
                 onOpenAnime = onOpenAnime
             )
+        }
+
+        state.continueWatching?.let { progress ->
+            item {
+                ContinueWatchingCard(
+                    progress = progress,
+                    onClick = { onContinueWatching(progress) }
+                )
+            }
         }
 
         item {
@@ -298,6 +314,90 @@ private fun SectionHeader(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingCard(
+    progress: WatchProgressEntity,
+    onClick: () -> Unit
+) {
+    val fraction = if (progress.durationMs > 0L) {
+        (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader(
+            title = stringResource(R.string.home_continue_title),
+            iconRes = R.drawable.ic_play
+        )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onClick),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Row(
+                modifier = Modifier.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PosterImage(
+                    url = progress.posterUrl,
+                    contentDescription = progress.animeTitle,
+                    modifier = Modifier
+                        .size(width = 64.dp, height = 82.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = progress.animeTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.home_continue_progress,
+                            formatEpisode(progress.episode),
+                            (fraction * 100).toInt()
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_play),
+                        contentDescription = stringResource(R.string.home_continue_resume),
+                        modifier = Modifier.size(22.dp),
+                        tint = Color.White
+                    )
+                }
             }
         }
     }

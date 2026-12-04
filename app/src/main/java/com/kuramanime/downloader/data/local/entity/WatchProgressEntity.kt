@@ -15,5 +15,7 @@ data class WatchProgressEntity(
     val videoUri: String,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    /** Sampul anime agar kartu "Lanjut Ditonton" tetap punya gambar. */
+    val posterUrl: String? = null,
     val updatedAt: Long = System.currentTimeMillis()
 )

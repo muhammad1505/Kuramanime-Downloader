@@ -27,7 +27,8 @@ class WatchProgressRepository(
         episode: Double?,
         episodePageUrl: String,
         positionMs: Long,
-        durationMs: Long
+        durationMs: Long,
+        posterUrl: String? = null
     ) {
         if (episodePageUrl.isBlank() || animeTitle.isBlank()) {
             return
@@ -45,6 +46,7 @@ class WatchProgressRepository(
                             videoUri = episodePageUrl,
                             positionMs = positionMs,
                             durationMs = durationMs,
+                            posterUrl = posterUrl,
                             updatedAt = System.currentTimeMillis()
                         )
                     )

@@ -36,6 +36,12 @@ sealed class KuramaDestination(
         R.drawable.ic_download,
         true
     )
+    data object Media : KuramaDestination(
+        "media",
+        R.string.nav_media,
+        R.drawable.ic_play,
+        true
+    )
     data object Subscriptions : KuramaDestination(
         "subscriptions",
         R.string.nav_subscriptions,
@@ -49,20 +55,20 @@ sealed class KuramaDestination(
         R.drawable.ic_search
     )
     data object EpisodeLinks : KuramaDestination(
-        "episode?url={url}&title={title}&ep={ep}&poster={poster}",
+        "episode?url={url}&title={title}&ep={ep}&poster={poster}&anime={anime}",
         R.string.title_episode_links,
         R.drawable.ic_download
     )
     data object Player : KuramaDestination(
-        "player?url={url}&title={title}&quality={quality}&page={page}&ep={ep}",
+        "player?url={url}&title={title}&quality={quality}&page={page}&ep={ep}" +
+            "&poster={poster}&anime={anime}&local={local}&size={size}",
         R.string.title_player,
         R.drawable.ic_play
     )
     data object History : KuramaDestination(
         "history",
         R.string.title_history,
-        R.drawable.ic_history,
-        true
+        R.drawable.ic_history
     )
     data object FailedQueue : KuramaDestination(
         "failed_queue",
@@ -83,7 +89,7 @@ sealed class KuramaDestination(
         val topLevel: List<KuramaDestination> = listOf(
             Home,
             Downloads,
-            History,
+            Media,
             Subscriptions,
             Settings
         )
@@ -93,6 +99,7 @@ sealed class KuramaDestination(
             Search,
             Ongoing,
             Downloads,
+            Media,
             Subscriptions,
             More,
             AnimeDetail,

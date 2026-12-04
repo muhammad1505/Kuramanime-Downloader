@@ -139,6 +139,19 @@ class DownloadEngine(
         }
     }
 
+    /**
+     * Hapus berkas video selesai beserta catatannya. Hanya dipanggil setelah
+     * pengguna memberi konfirmasi eksplisit dari layar Media.
+     */
+    fun deleteWithFile(id: Long) {
+        scope.launch {
+            stopJob(id)
+            val entity = downloadDao.findById(id) ?: return@launch
+            storage.delete(entity.folderUri, entity.fileName.orEmpty())
+            downloadDao.deleteById(id)
+        }
+    }
+
     /** Hapus catatan unduhan. Berkas sementara ikut dihapus, berkas selesai dibiarkan. */
     fun remove(id: Long) {
         scope.launch {

@@ -14,7 +14,10 @@ import androidx.media3.ui.PlayerView
  * with a soft shadow instead of the default black box.
  */
 @OptIn(UnstableApi::class)
-internal fun PlayerView.styleEmbeddedSubtitles(sizeFactor: Float) {
+internal fun PlayerView.styleEmbeddedSubtitles(
+    sizeFactor: Float,
+    bottomPaddingFraction: Float = 0.08f
+) {
     val view = subtitleView ?: return
     view.setApplyEmbeddedStyles(false)
     view.setApplyEmbeddedFontSizes(false)
@@ -29,4 +32,5 @@ internal fun PlayerView.styleEmbeddedSubtitles(sizeFactor: Float) {
         ),
     )
     view.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 16f * sizeFactor)
+    view.setBottomPaddingFraction(bottomPaddingFraction.coerceIn(0f, 0.6f))
 }

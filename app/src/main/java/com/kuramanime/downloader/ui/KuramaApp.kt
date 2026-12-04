@@ -46,6 +46,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kuramanime.downloader.AppContainer
 import com.kuramanime.downloader.R
+import com.kuramanime.downloader.data.local.entity.DownloadEntity
+import com.kuramanime.downloader.data.local.entity.WatchProgressEntity
 import com.kuramanime.downloader.ui.navigation.EpisodeTarget
 import com.kuramanime.downloader.ui.navigation.KuramaDestination
 import com.kuramanime.downloader.ui.screens.about.AboutScreen
@@ -56,6 +58,7 @@ import com.kuramanime.downloader.ui.screens.failed.FailedQueueScreen
 import com.kuramanime.downloader.ui.screens.history.HistoryScreen
 import com.kuramanime.downloader.ui.screens.home.HomeScreen
 import com.kuramanime.downloader.ui.screens.logs.LogsScreen
+import com.kuramanime.downloader.ui.screens.media.MediaScreen
 import com.kuramanime.downloader.ui.screens.more.MoreScreen
 import com.kuramanime.downloader.ui.screens.ongoing.OngoingScreen
 import com.kuramanime.downloader.ui.screens.player.PlayerScreen
@@ -79,10 +82,10 @@ fun KuramaApp(
     val isHome = currentDestination?.route == KuramaDestination.Home.route
     val isDownloads = currentDestination?.route == KuramaDestination.Downloads.route
     val isPlayer = currentDestination?.route == KuramaDestination.Player.route
-    // Bottom bar hanya untuk lima layar utama. Layar turunan seperti detail
-    // anime, tautan unduhan, dan pengaturan lanjutan tampil penuh agar tidak
-    // terlihat seperti tab tambahan yang belum selesai.
-    val showBottomBar = currentDestination?.isTopLevel == true
+    // Bottom bar tetap tampil di layar turunan agar pengguna bisa berpindah
+    // tab tanpa harus menekan kembali berulang kali. Hanya pemutar yang tampil
+    // penuh karena kontrol video memakai seluruh layar.
+    val showBottomBar = !isPlayer
 
     // Tab aktif mengikuti layar tingkat atas terakhir pada back stack, sehingga
     // layar turunan (detail episode, pemutar, Log, ...) tetap menandai tab
@@ -114,17 +117,90 @@ fun KuramaApp(
         episodeUrl: String,
         animeTitle: String,
         episodeNumber: Int,
-        posterUrl: String? = null
+        posterUrl: String? = null,
+        animeUrl: String? = null
     ) {
         navController.navigate(
             "episode?url=${Uri.encode(episodeUrl)}" +
                 "&title=${Uri.encode(animeTitle)}&ep=$episodeNumber" +
                 (posterUrl?.takeIf { it.isNotBlank() }
                     ?.let { "&poster=${Uri.encode(it)}" }
+                    ?: "") +
+                (animeUrl?.takeIf { it.isNotBlank() }
+                    ?.let { "&anime=${Uri.encode(it)}" }
                     ?: "")
         ) {
             launchSingleTop = true
         }
+    }
+
+    fun openPlayer(
+        url: String,
+        animeTitle: String,
+        episodeNumber: Int,
+        quality: String = "",
+        resumeKey: String = "",
+        posterUrl: String? = null,
+        animeUrl: String? = null,
+        isLocal: Boolean = false,
+        fileSizeBytes: Long = 0L
+    ) {
+        navController.navigate(
+            "player?url=${Uri.encode(url)}" +
+                "&title=${Uri.encode(animeTitle)}" +
+                "&quality=${Uri.encode(quality)}" +
+                "&page=${Uri.encode(resumeKey)}" +
+                "&ep=$episodeNumber" +
+                "&poster=${Uri.encode(posterUrl.orEmpty())}" +
+                "&anime=${Uri.encode(animeUrl.orEmpty())}" +
+                "&local=${if (isLocal) 1 else 0}" +
+                "&size=$fileSizeBytes"
+        ) {
+            launchSingleTop = true
+        }
+    }
+
+    fun resumeProgress(progress: WatchProgressEntity) {
+        val uri = progress.videoUri
+        val isLocal = uri.startsWith("content://") ||
+            uri.startsWith("file://") ||
+            uri.startsWith("/")
+        val episodeNumber = progress.episode?.toInt() ?: 0
+        if (isLocal) {
+            openPlayer(
+                url = uri,
+                animeTitle = progress.animeTitle,
+                episodeNumber = episodeNumber,
+                resumeKey = uri,
+                posterUrl = progress.posterUrl,
+                isLocal = true
+            )
+        } else {
+            // Halaman episode membawa URL anime induk; turunkan lagi agar panel
+            // daftar episode di pemutar tetap terisi saat melanjutkan tontonan.
+            val derivedAnimeUrl = uri.substringBefore("/episode/", "")
+                .takeIf { it.isNotBlank() && it != uri }
+            openEpisode(
+                episodeUrl = uri,
+                animeTitle = progress.animeTitle,
+                episodeNumber = episodeNumber,
+                posterUrl = progress.posterUrl,
+                animeUrl = derivedAnimeUrl
+            )
+        }
+    }
+
+    fun playDownload(download: DownloadEntity, uri: String) {
+        openPlayer(
+            url = uri,
+            animeTitle = download.animeTitle,
+            episodeNumber = download.episode?.toInt() ?: 0,
+            quality = download.quality.orEmpty(),
+            resumeKey = uri,
+            posterUrl = download.posterUrl,
+            isLocal = true,
+            fileSizeBytes = download.totalBytes ?: 0L
+        )
     }
 
     // Notifikasi episode baru membawa satu episode tertentu. Tab Langganan
@@ -270,7 +346,8 @@ fun KuramaApp(
                 HomeScreen(
                     container = container,
                     onNavigate = { navigate(it) },
-                    onOpenAnime = { animeUrl -> openAnime(animeUrl) }
+                    onOpenAnime = { animeUrl -> openAnime(animeUrl) },
+                    onContinueWatching = ::resumeProgress
                 )
             }
             composable(KuramaDestination.Search.route) {
@@ -292,8 +369,8 @@ fun KuramaApp(
                 AnimeDetailScreen(
                     container = container,
                     animeUrl = entry.arguments?.getString("url").orEmpty(),
-                    onOpenEpisode = { episode, title, posterUrl ->
-                        openEpisode(episode.url, title, episode.number, posterUrl)
+                    onOpenEpisode = { episode, title, posterUrl, detailUrl ->
+                        openEpisode(episode.url, title, episode.number, posterUrl, detailUrl)
                     }
                 )
             }
@@ -312,6 +389,10 @@ fun KuramaApp(
                     navArgument("poster") {
                         type = NavType.StringType
                         defaultValue = ""
+                    },
+                    navArgument("anime") {
+                        type = NavType.StringType
+                        defaultValue = ""
                     }
                 )
             ) { entry ->
@@ -319,6 +400,7 @@ fun KuramaApp(
                 val episodePageUrl = entry.arguments?.getString("url").orEmpty()
                 val episodeNumber = entry.arguments?.getString("ep")?.toIntOrNull() ?: 0
                 val posterUrl = entry.arguments?.getString("poster")?.takeIf { it.isNotBlank() }
+                val animeUrl = entry.arguments?.getString("anime")?.takeIf { it.isNotBlank() }
                 EpisodeLinksScreen(
                     container = container,
                     episodeUrl = episodePageUrl,
@@ -327,15 +409,15 @@ fun KuramaApp(
                     posterUrl = posterUrl,
                     onPlay = { mirror ->
                         mirror.url?.let { streamUrl ->
-                            navController.navigate(
-                                "player?url=${Uri.encode(streamUrl)}" +
-                                    "&title=${Uri.encode(episodeAnimeTitle)}" +
-                                    "&quality=${Uri.encode(mirror.quality)}" +
-                                    "&page=${Uri.encode(episodePageUrl)}" +
-                                    "&ep=$episodeNumber"
-                            ) {
-                                launchSingleTop = true
-                            }
+                            openPlayer(
+                                url = streamUrl,
+                                animeTitle = episodeAnimeTitle,
+                                episodeNumber = episodeNumber,
+                                quality = mirror.quality,
+                                resumeKey = episodePageUrl,
+                                posterUrl = posterUrl,
+                                animeUrl = animeUrl
+                            )
                         }
                     }
                 )
@@ -359,22 +441,59 @@ fun KuramaApp(
                     navArgument("ep") {
                         type = NavType.StringType
                         defaultValue = "0"
+                    },
+                    navArgument("poster") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("anime") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("local") {
+                        type = NavType.StringType
+                        defaultValue = "0"
+                    },
+                    navArgument("size") {
+                        type = NavType.StringType
+                        defaultValue = "0"
                     }
                 )
             ) { entry ->
+                val playerAnimeUrl = entry.arguments?.getString("anime").orEmpty()
                 PlayerScreen(
                     url = entry.arguments?.getString("url").orEmpty(),
                     title = entry.arguments?.getString("title").orEmpty(),
                     quality = entry.arguments?.getString("quality").orEmpty(),
                     resumeKey = entry.arguments?.getString("page").orEmpty(),
                     episodeNumber = entry.arguments?.getString("ep")?.toIntOrNull() ?: 0,
+                    posterUrl = entry.arguments?.getString("poster").orEmpty(),
+                    animeUrl = playerAnimeUrl,
+                    isLocal = entry.arguments?.getString("local") == "1",
+                    fileSizeBytes = entry.arguments?.getString("size")?.toLongOrNull() ?: 0L,
                     positions = container.playbackPositions,
                     watchProgress = container.watchProgressRepository,
                     resolver = container.mediaResolver,
+                    animeRepository = container.animeRepository,
+                    onOpenEpisode = { episode, title, poster, anime ->
+                        openEpisode(episode.url, title, episode.number, poster, anime)
+                    },
                     onBack = { navController.navigateUp() }
                 )
             }
-            composable(KuramaDestination.Downloads.route) { DownloadsScreen(container = container) }
+            composable(KuramaDestination.Downloads.route) {
+                DownloadsScreen(
+                    container = container,
+                    onPlayDownload = ::playDownload
+                )
+            }
+            composable(KuramaDestination.Media.route) {
+                MediaScreen(
+                    container = container,
+                    onPlayDownload = ::playDownload,
+                    onContinueWatching = ::resumeProgress
+                )
+            }
             composable(KuramaDestination.Subscriptions.route) {
                 SubscriptionsScreen(container = container)
             }

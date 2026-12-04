@@ -11,6 +11,7 @@ import com.kuramanime.downloader.ui.screens.failed.FailedQueueViewModel
 import com.kuramanime.downloader.ui.screens.history.HistoryViewModel
 import com.kuramanime.downloader.ui.screens.home.HomeViewModel
 import com.kuramanime.downloader.ui.screens.logs.LogsViewModel
+import com.kuramanime.downloader.ui.screens.media.MediaViewModel
 import com.kuramanime.downloader.ui.screens.more.MoreViewModel
 import com.kuramanime.downloader.ui.screens.ongoing.OngoingViewModel
 import com.kuramanime.downloader.ui.screens.search.SearchViewModel
@@ -23,7 +24,8 @@ object AppViewModelProvider {
         initializer {
             HomeViewModel(
                 dashboardRepository = container.dashboardRepository,
-                animeRepository = container.animeRepository
+                animeRepository = container.animeRepository,
+                watchProgressRepository = container.watchProgressRepository
             )
         }
     }
@@ -77,7 +79,22 @@ object AppViewModelProvider {
     }
 
     fun downloads(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
-        initializer { DownloadsViewModel(container.downloadRepository) }
+        initializer {
+            DownloadsViewModel(
+                repository = container.downloadRepository,
+                storage = container.downloadStorage
+            )
+        }
+    }
+
+    fun media(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            MediaViewModel(
+                downloads = container.downloadRepository,
+                watchProgress = container.watchProgressRepository,
+                storage = container.downloadStorage
+            )
+        }
     }
 
     fun subscriptions(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {

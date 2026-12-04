@@ -28,16 +28,27 @@ internal class PlayerPreferences(context: Context) {
             .coerceIn(-MAX_SUBTITLE_SYNC, MAX_SUBTITLE_SYNC)
         set(value) = preferences.edit().putLong(KEY_SUBTITLE_SYNC, value).apply()
 
+    /** Jarak subtitle dari bawah layar dalam dp; makin besar makin naik. */
+    var subtitleOffsetDp: Int
+        get() = preferences.getInt(KEY_SUBTITLE_OFFSET, DEFAULT_SUBTITLE_OFFSET)
+            .coerceIn(0, MAX_SUBTITLE_OFFSET)
+        set(value) = preferences.edit()
+            .putInt(KEY_SUBTITLE_OFFSET, value.coerceIn(0, MAX_SUBTITLE_OFFSET))
+            .apply()
+
     private companion object {
         const val MIN_SPEED = 0.5f
         const val MAX_SPEED = 2f
         const val MIN_SUBTITLE_SIZE = 0.6f
         const val MAX_SUBTITLE_SIZE = 2.5f
         const val MAX_SUBTITLE_SYNC = 5_000L
+        const val DEFAULT_SUBTITLE_OFFSET = 40
+        const val MAX_SUBTITLE_OFFSET = 220
         const val ASPECT_FIT = "Fit"
         const val KEY_SPEED = "speed"
         const val KEY_ASPECT = "aspect"
         const val KEY_SUBTITLE_SIZE = "subtitle_size"
         const val KEY_SUBTITLE_SYNC = "subtitle_sync"
+        const val KEY_SUBTITLE_OFFSET = "subtitle_offset"
     }
 }

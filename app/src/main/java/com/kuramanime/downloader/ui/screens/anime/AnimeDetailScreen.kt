@@ -67,7 +67,7 @@ private const val SEPARATOR = " · "
 fun AnimeDetailScreen(
     container: AppContainer,
     animeUrl: String,
-    onOpenEpisode: (AnimeEpisode, String, String?) -> Unit
+    onOpenEpisode: (AnimeEpisode, String, String?, String) -> Unit
 ) {
     val viewModel: AnimeDetailViewModel = viewModel(
         factory = AppViewModelProvider.animeDetail(container, animeUrl)
@@ -99,7 +99,7 @@ private fun DetailContent(
     detail: AnimeDetail,
     subscribed: Boolean,
     onToggleSubscription: () -> Unit,
-    onOpenEpisode: (AnimeEpisode, String, String?) -> Unit
+    onOpenEpisode: (AnimeEpisode, String, String?, String) -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var showDownloadPicker by remember { mutableStateOf(false) }
@@ -157,7 +157,9 @@ private fun DetailContent(
                 EpisodeRow(
                     episode = episode,
                     posterUrl = detail.posterUrl,
-                    onClick = { onOpenEpisode(episode, detail.title, detail.posterUrl) }
+                    onClick = {
+                        onOpenEpisode(episode, detail.title, detail.posterUrl, detail.url)
+                    }
                 )
             }
         } else {
@@ -191,7 +193,7 @@ private fun DetailContent(
             onDismiss = { showDownloadPicker = false },
             onSelect = { episode ->
                 showDownloadPicker = false
-                onOpenEpisode(episode, detail.title, detail.posterUrl)
+                onOpenEpisode(episode, detail.title, detail.posterUrl, detail.url)
             }
         )
     }

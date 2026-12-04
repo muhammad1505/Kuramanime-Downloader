@@ -11,6 +11,7 @@
     <string name="nav_home">Beranda</string>
     <string name="nav_search">Pencarian</string>
     <string name="nav_downloads">Unduhan</string>
+    <string name="nav_media">Media</string>
     <string name="nav_subscriptions">Langganan</string>
     <string name="nav_more">Lainnya</string>
 
@@ -49,6 +50,9 @@
     <string name="home_hero_title">Selamat Datang di Kuramanime Downloader</string>
     <string name="home_hero_body">Download dan tonton anime favoritmu dengan mudah!</string>
     <string name="home_hero_action">Mulai Sekarang</string>
+    <string name="home_continue_title">Lanjut Ditonton</string>
+    <string name="home_continue_progress">%1$s · %2$d%% ditonton</string>
+    <string name="home_continue_resume">Lanjutkan menonton</string>
     <string name="home_latest_title">Anime Terbaru</string>
     <string name="home_latest_empty">Belum ada anime terbaru yang dapat dimuat.</string>
     <string name="home_stats_title">Ringkasan</string>
@@ -188,6 +192,25 @@
     <string name="player_subtitle_size_small">Kecil</string>
     <string name="player_subtitle_size_normal">Normal</string>
     <string name="player_subtitle_size_large">Besar</string>
+    <string name="player_subtitle_position">Ketinggian subtitle</string>
+    <string name="player_subtitle_position_value">%1$d%%</string>
+    <string name="player_subtitle_position_note">Naikkan bila subtitle terlalu dekat dengan tepi bawah layar. Pengaturan berlaku untuk softsub dan subtitle eksternal.</string>
+    <string name="player_subtitle_position_reset">Reset</string>
+    <string name="player_subtitle_position_action">Posisi %1$d%%</string>
+    <string name="player_subtitle_cc">Subtitle / CC</string>
+    <string name="player_done">Selesai</string>
+    <string name="player_info_duration">Durasi: %1$s</string>
+    <string name="player_info_size">Ukuran: %1$s</string>
+    <string name="player_info_local">Berkas lokal</string>
+    <string name="player_episode_list">Daftar Episode</string>
+    <string name="player_episode_list_title">Daftar Episode</string>
+    <string name="player_episode_list_loading">Memuat daftar episode…</string>
+    <string name="player_episode_list_empty">Daftar episode tidak tersedia untuk video ini.</string>
+    <string name="player_episode_next">Episode berikutnya</string>
+    <string name="player_episode_previous">Episode sebelumnya</string>
+    <string name="player_next_badge">Berikutnya</string>
+    <string name="player_previous_badge">Sebelumnya</string>
+    <string name="player_episode_current">Sedang diputar</string>
     <string name="player_subtitle_none">Tidak ada subtitle</string>
     <string name="player_subtitle_external">Subtitle eksternal</string>
     <string name="player_subtitle_external_active">Subtitle eksternal: %1$s</string>
@@ -234,6 +257,20 @@
     <string name="player_buffering">Memuat video…</string>
     <string name="player_controls">Kontrol pemutar</string>
     <string name="player_quality_unknown">Kualitas tidak diketahui</string>
+
+    <string name="media_empty_title">Pustaka media masih kosong</string>
+    <string name="media_empty_body">Unduhan yang selesai akan muncul di sini dan bisa langsung diputar. Posisi tontonan juga tersimpan agar bisa dilanjutkan.</string>
+    <string name="media_summary_title">Pustaka video</string>
+    <string name="media_summary_detail">%1$d video · %2$s</string>
+    <string name="media_continue_title">Lanjut Ditonton</string>
+    <string name="media_continue_note">Posisi tontonan tersimpan otomatis. Ketuk kartu untuk melanjutkan dari detik terakhir.</string>
+    <string name="media_videos_title">Video Unduhan</string>
+    <string name="media_play">Putar video</string>
+    <string name="media_delete">Hapus video</string>
+    <string name="media_delete_title">Hapus video ini?</string>
+    <string name="media_delete_body">%1$s · %2$s akan dihapus dari penyimpanan dan pustaka media. Tindakan ini tidak bisa dibatalkan.</string>
+    <string name="media_file_missing">Berkas video tidak ditemukan</string>
+    <string name="media_file_missing_body">%1$s sudah dipindahkan atau dihapus dari penyimpanan. Hapus catatannya dari pustaka media?</string>
 
     <string name="downloads_empty_title">Belum ada unduhan</string>
     <string name="downloads_empty_body">Antrean masih kosong. Buka detail anime, pilih episode, lalu ketuk ikon unduh pada salah satu mirror.</string>
@@ -371,7 +408,7 @@
     <string name="settings_optional_hint">Kosongkan untuk otomatis.</string>
     <string name="settings_connections">Koneksi paralel</string>
     <string name="settings_connections_value">%1$d koneksi</string>
-    <string name="settings_connections_note">Nilai awal 3. Naikkan hanya jika jaringan dan perangkat mendukung. Perangkat 4 GB RAM disarankan tetap di 3 sampai 4 koneksi.</string>
+    <string name="settings_connections_note">Pilih jumlah koneksi. Nilai awal 3; naikkan hanya jika jaringan dan perangkat mendukung. Perangkat 4 GB RAM disarankan tetap di 3 sampai 4 koneksi.</string>
     <string name="settings_connections_dialog_title">Koneksi paralel</string>
     <string-array name="settings_quality_file_types">
         <item>MKV</item>

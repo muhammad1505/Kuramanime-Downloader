@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,9 +31,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,12 +64,16 @@ import com.kuramanime.downloader.util.formatEpisode
 import com.kuramanime.downloader.util.formatFileSize
 
 @Composable
-fun DownloadsScreen(container: AppContainer) {
+fun DownloadsScreen(
+    container: AppContainer,
+    onPlayDownload: (DownloadEntity, String) -> Unit
+) {
     val viewModel: DownloadsViewModel = viewModel(
         factory = AppViewModelProvider.downloads(container)
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val error = state.error
+    var missingFile by remember { mutableStateOf<DownloadEntity?>(null) }
 
     when {
         state.isLoading -> LoadingScreen()
@@ -77,7 +84,31 @@ fun DownloadsScreen(container: AppContainer) {
             onResume = viewModel::resume,
             onRetry = viewModel::retry,
             onCancel = viewModel::cancel,
-            onRemove = viewModel::remove
+            onRemove = viewModel::remove,
+            onPlay = { download ->
+                viewModel.resolveUri(download) { uri ->
+                    if (uri != null) {
+                        onPlayDownload(download, uri)
+                    } else {
+                        missingFile = download
+                    }
+                }
+            }
+        )
+    }
+
+    missingFile?.let { download ->
+        AlertDialog(
+            onDismissRequest = { missingFile = null },
+            title = { Text(stringResource(R.string.media_file_missing)) },
+            text = {
+                Text(stringResource(R.string.media_file_missing_body, download.animeTitle))
+            },
+            confirmButton = {
+                TextButton(onClick = { missingFile = null }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
         )
     }
 }
@@ -89,7 +120,8 @@ private fun DownloadsContent(
     onResume: (Long) -> Unit,
     onRetry: (Long) -> Unit,
     onCancel: (Long) -> Unit,
-    onRemove: (Long) -> Unit
+    onRemove: (Long) -> Unit,
+    onPlay: (DownloadEntity) -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
     val active = downloads.filter { it.isActive() }
@@ -121,6 +153,7 @@ private fun DownloadsContent(
                 downloads = finished,
                 onRetry = onRetry,
                 onRemove = onRemove,
+                onPlay = onPlay,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -238,6 +271,7 @@ private fun FinishedList(
     downloads: List<DownloadEntity>,
     onRetry: (Long) -> Unit,
     onRemove: (Long) -> Unit,
+    onPlay: (DownloadEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (downloads.isEmpty()) {
@@ -259,7 +293,12 @@ private fun FinishedList(
             DownloadCard(
                 download = download,
                 onRetry = { onRetry(download.id) },
-                onRemove = { onRemove(download.id) }
+                onRemove = { onRemove(download.id) },
+                onPlay = if (download.status == DownloadStatus.COMPLETED) {
+                    { onPlay(download) }
+                } else {
+                    null
+                }
             )
         }
     }
@@ -282,7 +321,8 @@ private fun DownloadCard(
     onResume: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
-    onRemove: (() -> Unit)? = null
+    onRemove: (() -> Unit)? = null,
+    onPlay: (() -> Unit)? = null
 ) {
     val total = download.totalBytes
     val percent = if (total != null && total > 0L) {
@@ -360,11 +400,10 @@ private fun DownloadCard(
                         descriptionRes = R.string.action_retry,
                         onClick = onRetry
                     )
-                    DownloadStatus.COMPLETED -> Icon(
-                        painter = painterResource(R.drawable.ic_check_circle),
-                        contentDescription = null,
-                        modifier = Modifier.size(26.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                    DownloadStatus.COMPLETED -> ActionCircle(
+                        iconRes = R.drawable.ic_play,
+                        descriptionRes = R.string.media_play,
+                        onClick = onPlay
                     )
                     else -> Unit
                 }

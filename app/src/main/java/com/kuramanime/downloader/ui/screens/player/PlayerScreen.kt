@@ -33,15 +33,19 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -49,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -97,6 +102,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -104,13 +110,17 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.kuramanime.downloader.R
 import com.kuramanime.downloader.data.preferences.PlaybackPositionStore
+import com.kuramanime.downloader.data.remote.AnimeEpisode
 import com.kuramanime.downloader.data.remote.MediaResolver
 import com.kuramanime.downloader.data.remote.ResolvedMedia
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
+import com.kuramanime.downloader.data.repository.AnimeRepository
 import com.kuramanime.downloader.data.repository.WatchProgressRepository
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.LoadingScreen
+import com.kuramanime.downloader.ui.components.PosterImage
+import com.kuramanime.downloader.util.formatFileSize
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -200,9 +210,15 @@ fun PlayerScreen(
     quality: String,
     resumeKey: String,
     episodeNumber: Int,
+    posterUrl: String = "",
+    animeUrl: String = "",
+    isLocal: Boolean = false,
+    fileSizeBytes: Long = 0L,
     positions: PlaybackPositionStore,
     watchProgress: WatchProgressRepository,
     resolver: MediaResolver,
+    animeRepository: AnimeRepository,
+    onOpenEpisode: (AnimeEpisode, String, String?, String) -> Unit,
     onBack: () -> Unit
 ) {
     if (url.isBlank()) {
@@ -223,7 +239,12 @@ fun PlayerScreen(
     ) {
         value = ResolveState.Loading
         value = try {
-            ResolveState.Ready(resolver.resolve(url))
+            if (isLocal) {
+                // Berkas hasil unduhan tidak perlu melewati resolver tautan.
+                ResolveState.Ready(ResolvedMedia(url = url))
+            } else {
+                ResolveState.Ready(resolver.resolve(url))
+            }
         } catch (error: Exception) {
             ResolveState.Failed(error.message ?: fallbackError)
         }
@@ -241,8 +262,14 @@ fun PlayerScreen(
             quality = quality,
             resumeKey = resumeKey,
             episodeNumber = episodeNumber,
+            posterUrl = posterUrl,
+            animeUrl = animeUrl,
+            isLocal = isLocal,
+            fileSizeBytes = fileSizeBytes,
             positions = positions,
             watchProgress = watchProgress,
+            animeRepository = animeRepository,
+            onOpenEpisode = onOpenEpisode,
             onBack = onBack
         )
     }
@@ -255,8 +282,14 @@ private fun PlayerContent(
     quality: String,
     resumeKey: String,
     episodeNumber: Int,
+    posterUrl: String,
+    animeUrl: String,
+    isLocal: Boolean,
+    fileSizeBytes: Long,
     positions: PlaybackPositionStore,
     watchProgress: WatchProgressRepository,
+    animeRepository: AnimeRepository,
+    onOpenEpisode: (AnimeEpisode, String, String?, String) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -297,6 +330,8 @@ private fun PlayerContent(
     }
     var subtitleSize by remember { mutableFloatStateOf(preferences.subtitleSize) }
     var subtitleSyncMs by remember { mutableLongStateOf(preferences.subtitleSyncMs) }
+    var subtitleOffsetDp by remember { mutableIntStateOf(preferences.subtitleOffsetDp) }
+    var subtitlePositionOpen by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var fullscreen by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
@@ -327,6 +362,10 @@ private fun PlayerContent(
     var dndActive by remember { mutableStateOf(dnd.isActive()) }
     var screenshotToken by remember { mutableIntStateOf(0) }
     var screenshotSaving by remember { mutableStateOf(false) }
+    var episodes by remember { mutableStateOf<List<AnimeEpisode>>(emptyList()) }
+    var episodesLoading by remember { mutableStateOf(animeUrl.isNotBlank()) }
+    var episodesFailed by remember { mutableStateOf(false) }
+    var episodesOpen by remember { mutableStateOf(false) }
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
     var rotationHandedOff by rememberSaveable { mutableStateOf(false) }
     val playerViewRef = remember { mutableStateOf<PlayerView?>(null) }
@@ -334,12 +373,22 @@ private fun PlayerContent(
     val episodeValue = episodeNumber.takeIf { it > 0 }?.toDouble()
     val positionKey = resumeKey.ifBlank { media.url }
     val externalSubtitleActive = externalSubtitleCues.isNotEmpty()
+    val sortedEpisodes = remember(episodes) { episodes.sortedBy { it.number } }
+    val currentEpisodeIndex = sortedEpisodes.indexOfFirst { it.number == episodeNumber }
+    val previousEpisode = currentEpisodeIndex.takeIf { it > 0 }?.let { sortedEpisodes[it - 1] }
+    val nextEpisode = currentEpisodeIndex.takeIf { it >= 0 && it < sortedEpisodes.lastIndex }
+        ?.let { sortedEpisodes[it + 1] }
+    val subtitleOffsetFraction = (subtitleOffsetDp / 720f).coerceIn(0f, 0.35f)
 
     val exoPlayer = remember(media, attempt) {
-        val headers = mapOf("Referer" to REFERER) + media.headers
-        val dataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(SITE_USER_AGENT)
-            .setDefaultRequestProperties(headers)
+        val dataSourceFactory = if (isLocal) {
+            DefaultDataSource.Factory(context)
+        } else {
+            val headers = mapOf("Referer" to REFERER) + media.headers
+            DefaultHttpDataSource.Factory()
+                .setUserAgent(SITE_USER_AGENT)
+                .setDefaultRequestProperties(headers)
+        }
         ExoPlayer.Builder(context, DefaultMediaSourceFactory(dataSourceFactory))
             .build()
             .apply {
@@ -475,7 +524,8 @@ private fun PlayerContent(
                 episode = episodeValue,
                 episodePageUrl = resumeKey,
                 positionMs = position,
-                durationMs = duration
+                durationMs = duration,
+                posterUrl = posterUrl.takeIf { it.isNotBlank() }
             )
         }
     }
@@ -488,9 +538,20 @@ private fun PlayerContent(
                 episode = episodeValue,
                 episodePageUrl = resumeKey,
                 positionMs = 0L,
-                durationMs = 0L
+                durationMs = 0L,
+                posterUrl = posterUrl.takeIf { it.isNotBlank() }
             )
         }
+    }
+
+    fun updateSubtitleOffset(value: Int) {
+        val clamped = value.coerceIn(0, 220)
+        subtitleOffsetDp = clamped
+        preferences.subtitleOffsetDp = clamped
+    }
+
+    fun playEpisode(episode: AnimeEpisode) {
+        onOpenEpisode(episode, title, posterUrl.takeIf { it.isNotBlank() }, animeUrl)
     }
 
     fun setSleep(minutes: Int) {
@@ -669,6 +730,26 @@ private fun PlayerContent(
         val saved = positions.positionMs(positionKey)
         if (saved > 0L) {
             exoPlayer.seekTo(saved)
+        }
+    }
+
+    // Daftar episode dipakai untuk tombol episode sebelumnya/berikutnya dan
+    // panel daftar episode. Kegagalan memuat tidak mengganggu pemutaran.
+    LaunchedEffect(animeUrl) {
+        if (animeUrl.isBlank()) {
+            episodesLoading = false
+            return@LaunchedEffect
+        }
+        episodesLoading = true
+        episodesFailed = false
+        try {
+            episodes = animeRepository.animeDetail(animeUrl).episodes
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            episodesFailed = true
+        } finally {
+            episodesLoading = false
         }
     }
 
@@ -854,6 +935,12 @@ private fun PlayerContent(
     }
     val selectedAudioLabel = tracks.selectedAudioLabel(autoLabel, trackFallback)
     val displayPosition = if (scrubbing) scrubPosition else positionMs
+    val fileInfoLabel = listOfNotNull(
+        quality.takeIf { it.isNotBlank() },
+        fileSizeBytes.takeIf { it > 0L }?.let(::formatFileSize),
+        if (isLocal) context.getString(R.string.player_info_local) else null
+    ).joinToString(" · ").takeIf { it.isNotBlank() }
+    val subtitlePositionPercent = (subtitleOffsetDp * 100 / 220).coerceIn(0, 100)
 
     Box(
         modifier = Modifier
@@ -878,7 +965,7 @@ private fun PlayerContent(
                     AspectMode.Fill -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                     AspectMode.Zoom -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 }
-                playerView.styleEmbeddedSubtitles(subtitleSize)
+                playerView.styleEmbeddedSubtitles(subtitleSize, subtitleOffsetFraction)
                 playerView.keepScreenOn = isPlaying || buffering
             },
             onReset = { playerView -> playerView.player = null }
@@ -1025,11 +1112,11 @@ private fun PlayerContent(
                             .padding(
                                 start = 24.dp,
                                 end = 24.dp,
-                                bottom = if (controlsVisible) {
-                                    if (isLandscape) 132.dp else 176.dp
+                                bottom = (if (controlsVisible) {
+                                    if (isLandscape) 186.dp else 188.dp
                                 } else {
-                                    36.dp
-                                }
+                                    24.dp
+                                }) + subtitleOffsetDp.dp
                             ),
                         color = Color.White,
                         textAlign = TextAlign.Center,
@@ -1084,12 +1171,14 @@ private fun PlayerContent(
                 if (controlsVisible) {
                     PlayerTopBar(
                         title = playerTitle,
+                        posterUrl = posterUrl.takeIf { it.isNotBlank() && isLandscape },
                         episodeLabel = if (episodeNumber > 0) {
                             stringResource(R.string.player_episode, episodeNumber)
                         } else {
                             null
                         },
                         quality = quality,
+                        fileInfoLabel = fileInfoLabel.takeIf { isLandscape },
                         sleepRemainingMs = sleepRemainingMs,
                         pipSupported = pipSupported,
                         screenshotSaving = screenshotSaving,
@@ -1101,6 +1190,10 @@ private fun PlayerContent(
                         },
                         onScreenshot = ::takeScreenshot,
                         onPip = ::enterPip,
+                        onOpenSubtitles = {
+                            panelTab = PlayerTab.Subtitle
+                            panelOpen = true
+                        },
                         onOpenSettings = {
                             panelTab = PlayerTab.Settings
                             panelOpen = true
@@ -1135,69 +1228,105 @@ private fun PlayerContent(
                         )
                     }
 
-                    PlayerBottomBar(
-                        positionMs = displayPosition,
-                        durationMs = durationMs,
-                        bufferedMs = bufferedMs,
-                        speed = speed,
-                        aspectMode = aspectMode,
-                        selectedTextLabel = selectedTextLabel,
-                        selectedAudioLabel = selectedAudioLabel,
-                        onScrub = { value ->
-                            scrubbing = true
-                            scrubPosition = value.toLong()
-                        },
-                        onScrubFinished = {
-                            exoPlayer.seekTo(scrubPosition)
-                            scrubbing = false
-                        },
-                        onOpenSpeed = {
-                            panelTab = PlayerTab.Settings
-                            panelOpen = true
-                        },
-                        onOpenSubtitles = {
-                            panelTab = PlayerTab.Subtitle
-                            panelOpen = true
-                        },
-                        onOpenAudio = {
-                            panelTab = PlayerTab.Audio
-                            panelOpen = true
-                        },
-                        onCycleAspect = {
-                            val next = AspectMode.entries[
-                                (aspectMode.ordinal + 1) % AspectMode.entries.size
-                            ]
-                            aspectMode = next
-                            preferences.aspectMode = next.name
-                            showBanner(
-                                R.drawable.ic_aspect_ratio,
-                                context.getString(R.string.player_aspect_ratio),
-                                context.getString(
-                                    R.string.player_ratio_changed,
-                                    context.getString(next.labelRes())
-                                )
+                    Column(modifier = Modifier.align(Alignment.BottomCenter)) {
+                        if (isLandscape) {
+                            PlayerInfoPanel(
+                                title = playerTitle,
+                                posterUrl = posterUrl.takeIf { it.isNotBlank() },
+                                episodeNumber = episodeNumber,
+                                nextEpisodeNumber = nextEpisode?.number,
+                                durationMs = durationMs,
+                                fileSizeBytes = fileSizeBytes,
+                                onOpenEpisodes = { episodesOpen = true },
+                                onNext = nextEpisode?.let { episode ->
+                                    { playEpisode(episode) }
+                                }
                             )
-                        },
-                        fullscreen = fullscreen,
-                        onToggleFullscreen = {
-                            fullscreen = !fullscreen
-                            showBanner(
-                                if (fullscreen) {
-                                    R.drawable.ic_fullscreen
-                                } else {
-                                    R.drawable.ic_fullscreen_exit
-                                },
-                                context.getString(
+                        }
+                        PlayerBottomBar(
+                            positionMs = displayPosition,
+                            durationMs = durationMs,
+                            bufferedMs = bufferedMs,
+                            speed = speed,
+                            aspectMode = aspectMode,
+                            isPlaying = isPlaying,
+                            hasPrevious = previousEpisode != null,
+                            hasNext = nextEpisode != null,
+                            selectedTextLabel = selectedTextLabel,
+                            selectedAudioLabel = selectedAudioLabel,
+                            onScrub = { value ->
+                                scrubbing = true
+                                scrubPosition = value.toLong()
+                            },
+                            onScrubFinished = {
+                                exoPlayer.seekTo(scrubPosition)
+                                scrubbing = false
+                            },
+                            onOpenSpeed = {
+                                panelTab = PlayerTab.Settings
+                                panelOpen = true
+                            },
+                            onOpenSubtitles = {
+                                panelTab = PlayerTab.Subtitle
+                                panelOpen = true
+                            },
+                            onOpenAudio = {
+                                panelTab = PlayerTab.Audio
+                                panelOpen = true
+                            },
+                            onPrevious = {
+                                previousEpisode?.let { episode -> playEpisode(episode) }
+                            },
+                            onPlayPause = {
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            },
+                            onNext = { nextEpisode?.let { episode -> playEpisode(episode) } },
+                            onCycleAspect = {
+                                val next = AspectMode.entries[
+                                    (aspectMode.ordinal + 1) % AspectMode.entries.size
+                                ]
+                                aspectMode = next
+                                preferences.aspectMode = next.name
+                                showBanner(
+                                    R.drawable.ic_aspect_ratio,
+                                    context.getString(R.string.player_aspect_ratio),
+                                    context.getString(
+                                        R.string.player_ratio_changed,
+                                        context.getString(next.labelRes())
+                                    )
+                                )
+                            },
+                            fullscreen = fullscreen,
+                            onToggleFullscreen = {
+                                fullscreen = !fullscreen
+                                showBanner(
                                     if (fullscreen) {
-                                        R.string.player_fullscreen
+                                        R.drawable.ic_fullscreen
                                     } else {
-                                        R.string.player_exit_fullscreen
-                                    }
+                                        R.drawable.ic_fullscreen_exit
+                                    },
+                                    context.getString(
+                                        if (fullscreen) {
+                                            R.string.player_fullscreen
+                                        } else {
+                                            R.string.player_exit_fullscreen
+                                        }
+                                    )
                                 )
-                            )
-                        },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (!panelOpen) {
+                        SubtitlePositionPill(
+                            percent = subtitlePositionPercent,
+                            onClick = { subtitlePositionOpen = true },
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 12.dp)
+                        )
+                    }
                 }
 
                 if (panelOpen) {
@@ -1220,6 +1349,7 @@ private fun PlayerContent(
                         subtitleLoading = subtitleLoading,
                         dndActive = dndActive,
                         subtitleSize = subtitleSize,
+                        subtitleOffsetDp = subtitleOffsetDp,
                         speed = speed,
                         aspectMode = aspectMode,
                         sleepMinutes = sleepMinutes,
@@ -1315,6 +1445,7 @@ private fun PlayerContent(
                             subtitleSize = it
                             preferences.subtitleSize = it
                         },
+                        onSubtitleOffset = ::updateSubtitleOffset,
                         onSpeed = { value ->
                             speed = value
                             preferences.speed = value
@@ -1350,16 +1481,323 @@ private fun PlayerContent(
                         }
                     )
                 }
+
+                if (subtitlePositionOpen) {
+                    SubtitlePositionDialog(
+                        offsetDp = subtitleOffsetDp,
+                        percent = subtitlePositionPercent,
+                        onOffsetChange = ::updateSubtitleOffset,
+                        onReset = { updateSubtitleOffset(40) },
+                        onClose = { subtitlePositionOpen = false }
+                    )
+                }
+
+                if (episodesOpen) {
+                    EpisodeListDialog(
+                        episodes = sortedEpisodes,
+                        loading = episodesLoading,
+                        failed = episodesFailed,
+                        currentEpisode = episodeNumber,
+                        onSelect = { episode ->
+                            episodesOpen = false
+                            playEpisode(episode)
+                        },
+                        onClose = { episodesOpen = false }
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
+private fun PlayerInfoPanel(
+    title: String,
+    posterUrl: String?,
+    episodeNumber: Int,
+    nextEpisodeNumber: Int?,
+    durationMs: Long,
+    fileSizeBytes: Long,
+    onOpenEpisodes: () -> Unit,
+    onNext: (() -> Unit)?
+) {
+    val nextAction = onNext
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xCC0B0714), Color(0xF20B0714))
+                )
+            )
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PosterImage(
+            url = posterUrl,
+            contentDescription = title,
+            modifier = Modifier
+                .size(width = 78.dp, height = 48.dp)
+                .clip(RoundedCornerShape(10.dp))
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (episodeNumber > 0) {
+                        stringResource(R.string.player_episode, episodeNumber)
+                    } else {
+                        stringResource(R.string.player_info_local)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                if (nextAction != null && nextEpisodeNumber != null) {
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = nextAction),
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Text(
+                            text = stringResource(R.string.player_next_badge),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.86f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (durationMs > 0L) {
+            PlayerInfoChip(
+                text = stringResource(R.string.player_info_duration, formatTime(durationMs))
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        if (fileSizeBytes > 0L) {
+            PlayerInfoChip(
+                text = stringResource(
+                    R.string.player_info_size,
+                    formatFileSize(fileSizeBytes)
+                )
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Surface(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onOpenEpisodes),
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primary
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_list),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = Color.White
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.player_episode_list),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerInfoChip(text: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.White.copy(alpha = 0.1f),
+        contentColor = Color.White
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SubtitlePositionPill(
+    percent: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(50),
+        color = Color.Black.copy(alpha = 0.62f),
+        contentColor = Color.White
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_subtitles),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = Color.White
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.player_subtitle_position_action, percent),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun SubtitlePositionDialog(
+    offsetDp: Int,
+    percent: Int,
+    onOffsetChange: (Int) -> Unit,
+    onReset: () -> Unit,
+    onClose: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.player_subtitle_position)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.player_subtitle_position_value, percent),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Slider(
+                    value = offsetDp.toFloat(),
+                    onValueChange = { onOffsetChange(it.roundToInt()) },
+                    valueRange = 0f..220f
+                )
+                Text(
+                    text = stringResource(R.string.player_subtitle_position_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onReset) {
+                    Text(stringResource(R.string.player_subtitle_position_reset))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) {
+                Text(stringResource(R.string.player_done))
+            }
+        }
+    )
+}
+
+@Composable
+private fun EpisodeListDialog(
+    episodes: List<AnimeEpisode>,
+    loading: Boolean,
+    failed: Boolean,
+    currentEpisode: Int,
+    onSelect: (AnimeEpisode) -> Unit,
+    onClose: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.player_episode_list_title)) },
+        text = {
+            when {
+                loading -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.player_episode_list_loading))
+                }
+                failed || episodes.isEmpty() -> Text(
+                    stringResource(R.string.player_episode_list_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(episodes, key = { it.number }) { episode ->
+                        val current = episode.number == currentEpisode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (current) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                )
+                                .clickable { onSelect(episode) }
+                                .padding(horizontal = 10.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.player_episode, episode.number),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (current) FontWeight.Bold else FontWeight.Normal
+                            )
+                            if (current) {
+                                Text(
+                                    text = stringResource(R.string.player_episode_current),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
+    )
+}
+
+@Composable
 private fun PlayerTopBar(
     title: String,
+    posterUrl: String?,
     episodeLabel: String?,
     quality: String,
+    fileInfoLabel: String?,
     sleepRemainingMs: Long,
     pipSupported: Boolean,
     screenshotSaving: Boolean,
@@ -1367,6 +1805,7 @@ private fun PlayerTopBar(
     onToggleLock: () -> Unit,
     onScreenshot: () -> Unit,
     onPip: () -> Unit,
+    onOpenSubtitles: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1382,12 +1821,29 @@ private fun PlayerTopBar(
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .size(40.dp)
+                .background(Color.Black.copy(alpha = 0.32f), CircleShape)
+        ) {
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_back),
                 contentDescription = stringResource(R.string.action_back),
-                tint = Color.White
+                tint = Color.White,
+                modifier = Modifier.size(21.dp)
             )
+        }
+        Spacer(Modifier.width(10.dp))
+        if (posterUrl != null) {
+            PosterImage(
+                url = posterUrl,
+                contentDescription = title,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+            Spacer(Modifier.width(10.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1400,7 +1856,7 @@ private fun PlayerTopBar(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (episodeLabel != null) {
                     Text(
@@ -1409,6 +1865,20 @@ private fun PlayerTopBar(
                         color = Color.White.copy(alpha = 0.76f),
                         maxLines = 1
                     )
+                }
+                if (quality.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Text(
+                            text = quality,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
                 }
                 if (sleepRemainingMs > 0L) {
                     Text(
@@ -1422,21 +1892,22 @@ private fun PlayerTopBar(
                 }
             }
         }
-        if (quality.isNotBlank()) {
+        if (!fileInfoLabel.isNullOrBlank()) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.14f),
+                color = Color.White.copy(alpha = 0.12f),
                 contentColor = Color.White
             ) {
                 Text(
-                    text = quality,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    text = fileInfoLabel,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(8.dp))
         }
         PlayerIconButton(
             iconRes = R.drawable.ic_lock,
@@ -1457,7 +1928,12 @@ private fun PlayerTopBar(
             )
         }
         PlayerIconButton(
-            iconRes = R.drawable.ic_settings,
+            iconRes = R.drawable.ic_subtitles,
+            description = stringResource(R.string.player_subtitle_cc),
+            onClick = onOpenSubtitles
+        )
+        PlayerIconButton(
+            iconRes = R.drawable.ic_more_vert,
             description = stringResource(R.string.player_settings),
             onClick = onOpenSettings
         )
@@ -1586,6 +2062,9 @@ private fun PlayerBottomBar(
     bufferedMs: Long,
     speed: Float,
     aspectMode: AspectMode,
+    isPlaying: Boolean,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
     selectedTextLabel: String,
     selectedAudioLabel: String,
     onScrub: (Float) -> Unit,
@@ -1593,6 +2072,9 @@ private fun PlayerBottomBar(
     onOpenSpeed: () -> Unit,
     onOpenSubtitles: () -> Unit,
     onOpenAudio: () -> Unit,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
     onCycleAspect: () -> Unit,
     fullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
@@ -1654,6 +2136,29 @@ private fun PlayerBottomBar(
                 onClick = onOpenSubtitles
             )
             QuickAction(
+                iconRes = R.drawable.ic_skip_previous,
+                label = stringResource(R.string.player_previous_badge),
+                value = null,
+                enabled = hasPrevious,
+                onClick = onPrevious
+            )
+            QuickAction(
+                iconRes = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                label = stringResource(
+                    if (isPlaying) R.string.player_pause else R.string.player_play
+                ),
+                value = null,
+                highlight = true,
+                onClick = onPlayPause
+            )
+            QuickAction(
+                iconRes = R.drawable.ic_skip_next,
+                label = stringResource(R.string.player_next_badge),
+                value = null,
+                enabled = hasNext,
+                onClick = onNext
+            )
+            QuickAction(
                 iconRes = R.drawable.ic_audio,
                 label = stringResource(R.string.player_audio_label),
                 value = selectedAudioLabel,
@@ -1691,27 +2196,41 @@ private fun RowScope.QuickAction(
     label: String,
     value: String?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    highlight: Boolean = false
 ) {
+    val tint = if (enabled) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.34f)
     Column(
         modifier = modifier
             .weight(1f)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = Color.White.copy(alpha = 0.94f)
-        )
+        Surface(
+            shape = CircleShape,
+            color = if (highlight) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+            } else {
+                Color.Transparent
+            }
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(if (highlight) 4.dp else 0.dp)
+                    .size(if (highlight) 24.dp else 20.dp),
+                tint = tint
+            )
+        }
         Text(
             text = label,
             fontSize = 10.sp,
-            color = Color.White.copy(alpha = 0.94f),
+            color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1720,7 +2239,11 @@ private fun RowScope.QuickAction(
                 text = value,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    tint
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1748,6 +2271,7 @@ private fun PlayerPanel(
     subtitleLoading: Boolean,
     dndActive: Boolean,
     subtitleSize: Float,
+    subtitleOffsetDp: Int,
     speed: Float,
     aspectMode: AspectMode,
     sleepMinutes: Int,
@@ -1763,6 +2287,7 @@ private fun PlayerPanel(
     onSubtitleSyncReset: () -> Unit,
     onToggleDnd: () -> Unit,
     onSubtitleSize: (Float) -> Unit,
+    onSubtitleOffset: (Int) -> Unit,
     onSpeed: (Float) -> Unit,
     onAspect: (AspectMode) -> Unit,
     onSleep: (Int) -> Unit,
@@ -1776,6 +2301,7 @@ private fun PlayerPanel(
     val audioOptions = remember(tracks, trackFallback) {
         tracks.trackOptions(C.TRACK_TYPE_AUDIO, trackFallback)
     }
+    val subtitlePercent = (subtitleOffsetDp * 100 / 220).coerceIn(0, 100)
     val shape = if (isLandscape) {
         RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
     } else {
@@ -1964,6 +2490,38 @@ private fun PlayerPanel(
                                     )
                                 }
                             }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.player_subtitle_position),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                TextButton(onClick = { onSubtitleOffset(subtitleOffsetDp - 10) }) {
+                                    Text("−")
+                                }
+                                Text(
+                                    text = stringResource(
+                                        R.string.player_subtitle_position_value,
+                                        subtitlePercent
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                TextButton(onClick = { onSubtitleOffset(subtitleOffsetDp + 10) }) {
+                                    Text("+")
+                                }
+                            }
+                            TextButton(onClick = { onSubtitleOffset(40) }) {
+                                Text(stringResource(R.string.player_subtitle_position_reset))
+                            }
+                            PanelNote(stringResource(R.string.player_subtitle_position_note))
                             PanelNote(stringResource(R.string.player_subtitle_pick_note))
                             PanelNote(stringResource(R.string.player_panel_note))
                         }

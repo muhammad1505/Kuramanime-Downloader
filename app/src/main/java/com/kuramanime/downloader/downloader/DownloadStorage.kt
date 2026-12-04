@@ -118,6 +118,56 @@ class DownloadStorage(private val context: Context) {
         }
     }
 
+    /**
+     * URI berkas selesai yang bisa dibuka pemutar. Tidak membuat berkas baru;
+     * bila berkas sudah dipindahkan atau dihapus pengguna, hasilnya null.
+     */
+    fun findFileUri(folderUri: String?, fileName: String): String? {
+        if (fileName.isBlank()) {
+            return null
+        }
+        val tree = folderUri
+            ?.takeIf { it.startsWith("content://") }
+            ?.let(Uri::parse)
+        if (tree != null) {
+            return runCatching { safFileUri(tree, fileName) }.getOrNull()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            findMediaStoreTarget(fileName)?.let { return it.fileUri }
+        } else {
+            val public = File(publicDirectory(), fileName)
+            if (public.isFile) {
+                return Uri.fromFile(public).toString()
+            }
+        }
+        val appFile = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?.let { File(it, fileName) }
+        if (appFile?.isFile == true) {
+            return Uri.fromFile(appFile).toString()
+        }
+        return null
+    }
+
+    private fun safFileUri(tree: Uri, fileName: String): String? {
+        val parentId = DocumentsContract.getTreeDocumentId(tree)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        context.contentResolver.query(
+            childrenUri,
+            arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                if (cursor.getString(1) == fileName) {
+                    return DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
+                        .toString()
+                }
+            }
+        }
+        return null
+    }
+
     fun delete(folderUri: String?, fileName: String) {
         if (fileName.isBlank()) {
             return

@@ -20,6 +20,7 @@ import com.kuramanime.downloader.data.repository.SubscriptionChecker
 import com.kuramanime.downloader.data.repository.SubscriptionRepository
 import com.kuramanime.downloader.data.repository.WatchProgressRepository
 import com.kuramanime.downloader.downloader.DownloadEngine
+import com.kuramanime.downloader.downloader.DownloadStorage
 import com.kuramanime.downloader.downloader.SubscriptionNotifications
 import java.util.concurrent.TimeUnit
 
@@ -61,6 +62,7 @@ class AppContainer(context: Context) {
         resolveMirrors = { episodeUrl -> animeRepository.episodeMirrors(episodeUrl) }
     )
     val downloadRepository = DownloadRepository(database.downloadDao(), downloadEngine)
+    val downloadStorage = DownloadStorage(appContext)
     val subscriptionRepository = SubscriptionRepository(database.subscriptionDao())
     val subscriptionNotifications = SubscriptionNotifications(appContext)
     val subscriptionChecker = SubscriptionChecker(

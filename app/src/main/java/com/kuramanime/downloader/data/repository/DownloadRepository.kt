@@ -84,6 +84,9 @@ class DownloadRepository(
     /** Hapus catatan tanpa menghapus berkas yang sudah selesai. */
     fun remove(id: Long) = engine.remove(id)
 
+    /** Hapus berkas video selesai beserta catatannya. */
+    fun deleteWithFile(id: Long) = engine.deleteWithFile(id)
+
     suspend fun delete(id: Long) {
         downloadDao.deleteById(id)
     }
