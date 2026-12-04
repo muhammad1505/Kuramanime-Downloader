@@ -90,7 +90,12 @@ class SubscriptionChecker(
             newCount += fresh.size
 
             val queuedHere = if (subscription.mode == SubscriptionMode.AUTO) {
-                queueDownloads(subscription, fresh)
+                queueDownloads(
+                    subscription = subscription,
+                    episodes = fresh,
+                    defaultQuality = settings.defaultQuality,
+                    defaultSource = settings.defaultSource
+                )
             } else {
                 0
             }
@@ -128,7 +133,9 @@ class SubscriptionChecker(
 
     private suspend fun queueDownloads(
         subscription: SubscriptionEntity,
-        episodes: List<AnimeEpisode>
+        episodes: List<AnimeEpisode>,
+        defaultQuality: String?,
+        defaultSource: String?
     ): Int {
         val selected = if (subscription.maxNewEpisodes > 0) {
             episodes.takeLast(subscription.maxNewEpisodes)
@@ -146,8 +153,15 @@ class SubscriptionChecker(
                 continue
             }
             val playable = mirrors.filter { it.url != null }
-            val mirror = playable.firstOrNull { mirror ->
-                subscription.quality?.equals(mirror.quality, ignoreCase = true) == true
+            val wantedQuality = subscription.quality ?: defaultQuality
+            val wantedSource = subscription.source ?: defaultSource
+            val mirror = playable.firstOrNull { candidate ->
+                qualityMatches(candidate.quality, wantedQuality) &&
+                    sourceMatches(candidate.label, wantedSource)
+            } ?: playable.firstOrNull { candidate ->
+                qualityMatches(candidate.quality, wantedQuality)
+            } ?: playable.firstOrNull { candidate ->
+                sourceMatches(candidate.label, wantedSource)
             } ?: playable.firstOrNull() ?: continue
             val url = mirror.url ?: continue
 
@@ -170,6 +184,29 @@ class SubscriptionChecker(
             }
         }
         return queued
+    }
+
+    /**
+     * Kualitas default boleh hanya berisi resolusi ("1080p") atau gabungan
+     * tipe dan resolusi ("MKV 1080p"). Pencocokan longgar supaya label situs
+     * yang sedikit berbeda tetap terpilih.
+     */
+    private fun qualityMatches(mirrorQuality: String, wanted: String?): Boolean {
+        if (wanted.isNullOrBlank()) return false
+        val mirror = mirrorQuality.lowercase()
+        val target = wanted.lowercase()
+        if (mirror == target) return true
+        val resolution = Regex("""\d{3,4}p""").find(target)?.value
+        val type = Regex("""\b(mkv|mp4|webm)\b""").find(target)?.value
+        return (resolution == null || mirror.contains(resolution)) &&
+            (type == null || mirror.contains(type))
+    }
+
+    private fun sourceMatches(label: String, wanted: String?): Boolean {
+        if (wanted.isNullOrBlank()) return false
+        val actual = label.lowercase()
+        val target = wanted.lowercase()
+        return actual == target || actual.contains(target) || target.contains(actual)
     }
 
     private companion object {

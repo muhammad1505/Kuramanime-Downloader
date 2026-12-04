@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +45,7 @@ import com.kuramanime.downloader.ui.components.ErrorCard
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.InitialThumb
 import com.kuramanime.downloader.ui.components.LoadingScreen
+import com.kuramanime.downloader.ui.components.PosterImage
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 
 @Composable
@@ -181,10 +183,7 @@ private fun SearchResultCard(result: AnimeSearchResult, onClick: () -> Unit) {
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            InitialThumb(
-                title = result.title,
-                iconRes = R.drawable.ic_search
-            )
+            SearchResultThumb(result = result)
             Spacer(Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
@@ -226,5 +225,24 @@ private fun SearchResultCard(result: AnimeSearchResult, onClick: () -> Unit) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+@Composable
+private fun SearchResultThumb(result: AnimeSearchResult) {
+    val posterUrl = result.posterUrl
+    if (posterUrl.isNullOrBlank()) {
+        InitialThumb(
+            title = result.title,
+            iconRes = R.drawable.ic_search
+        )
+    } else {
+        PosterImage(
+            url = posterUrl,
+            contentDescription = result.title,
+            modifier = Modifier
+                .size(width = 58.dp, height = 74.dp)
+                .clip(RoundedCornerShape(14.dp))
+        )
     }
 }

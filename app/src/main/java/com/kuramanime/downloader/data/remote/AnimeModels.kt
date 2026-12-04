@@ -20,7 +20,8 @@ data class AnimeSearchResult(
     val url: String,
     val meta: String,
     val type: String,
-    val status: String
+    val status: String,
+    val posterUrl: String? = null
 )
 
 /** Hasil satu halaman pencarian beserta info pagination. */

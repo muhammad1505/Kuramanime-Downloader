@@ -34,7 +34,8 @@ class EpisodeLinksViewModel(
     private val downloads: DownloadRepository,
     private val animeTitle: String,
     private val episodeNumber: Int,
-    private val episodeUrl: String
+    private val episodeUrl: String,
+    private val posterUrl: String?
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(EpisodeLinksUiState())
     val uiState: StateFlow<EpisodeLinksUiState> = _uiState.asStateFlow()
@@ -122,7 +123,8 @@ class EpisodeLinksViewModel(
                         quality = mirror.quality,
                         source = mirror.label,
                         url = url,
-                        episodeUrl = episodeUrl
+                        episodeUrl = episodeUrl,
+                        posterUrl = posterUrl
                     )
                 )
             }

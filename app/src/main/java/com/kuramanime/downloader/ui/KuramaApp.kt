@@ -105,10 +105,18 @@ fun KuramaApp(
         }
     }
 
-    fun openEpisode(episodeUrl: String, animeTitle: String, episodeNumber: Int) {
+    fun openEpisode(
+        episodeUrl: String,
+        animeTitle: String,
+        episodeNumber: Int,
+        posterUrl: String? = null
+    ) {
         navController.navigate(
             "episode?url=${Uri.encode(episodeUrl)}" +
-                "&title=${Uri.encode(animeTitle)}&ep=$episodeNumber"
+                "&title=${Uri.encode(animeTitle)}&ep=$episodeNumber" +
+                (posterUrl?.takeIf { it.isNotBlank() }
+                    ?.let { "&poster=${Uri.encode(it)}" }
+                    ?: "")
         ) {
             launchSingleTop = true
         }
@@ -275,8 +283,8 @@ fun KuramaApp(
                 AnimeDetailScreen(
                     container = container,
                     animeUrl = entry.arguments?.getString("url").orEmpty(),
-                    onOpenEpisode = { episode, title ->
-                        openEpisode(episode.url, title, episode.number)
+                    onOpenEpisode = { episode, title, posterUrl ->
+                        openEpisode(episode.url, title, episode.number, posterUrl)
                     }
                 )
             }
@@ -291,17 +299,23 @@ fun KuramaApp(
                     navArgument("ep") {
                         type = NavType.StringType
                         defaultValue = "0"
+                    },
+                    navArgument("poster") {
+                        type = NavType.StringType
+                        defaultValue = ""
                     }
                 )
             ) { entry ->
                 val episodeAnimeTitle = entry.arguments?.getString("title").orEmpty()
                 val episodePageUrl = entry.arguments?.getString("url").orEmpty()
                 val episodeNumber = entry.arguments?.getString("ep")?.toIntOrNull() ?: 0
+                val posterUrl = entry.arguments?.getString("poster")?.takeIf { it.isNotBlank() }
                 EpisodeLinksScreen(
                     container = container,
                     episodeUrl = episodePageUrl,
                     animeTitle = episodeAnimeTitle,
                     episodeNumber = episodeNumber,
+                    posterUrl = posterUrl,
                     onPlay = { mirror ->
                         mirror.url?.let { streamUrl ->
                             navController.navigate(

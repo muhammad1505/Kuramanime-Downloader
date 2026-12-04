@@ -21,6 +21,8 @@ data class DownloadEntity(
     val url: String,
     val fileName: String? = null,
     val episodeUrl: String? = null,
+    /** Poster anime agar antrean dan daftar selesai tetap punya sampul. */
+    val posterUrl: String? = null,
     val folderUri: String? = null,
     val status: DownloadStatus = DownloadStatus.PENDING,
     val bytesDownloaded: Long = 0,

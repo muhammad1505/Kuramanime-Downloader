@@ -23,10 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -67,7 +67,7 @@ private const val SEPARATOR = " · "
 fun AnimeDetailScreen(
     container: AppContainer,
     animeUrl: String,
-    onOpenEpisode: (AnimeEpisode, String) -> Unit
+    onOpenEpisode: (AnimeEpisode, String, String?) -> Unit
 ) {
     val viewModel: AnimeDetailViewModel = viewModel(
         factory = AppViewModelProvider.animeDetail(container, animeUrl)
@@ -99,7 +99,7 @@ private fun DetailContent(
     detail: AnimeDetail,
     subscribed: Boolean,
     onToggleSubscription: () -> Unit,
-    onOpenEpisode: (AnimeEpisode, String) -> Unit
+    onOpenEpisode: (AnimeEpisode, String, String?) -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var showDownloadPicker by remember { mutableStateOf(false) }
@@ -110,38 +110,13 @@ private fun DetailContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item { PosterHero(detail = detail) }
+        item { DetailHeader(detail = detail) }
         item {
-            DetailHeader(
-                detail = detail,
+            DetailActions(
                 subscribed = subscribed,
+                onDownload = { showDownloadPicker = true },
                 onToggleSubscription = onToggleSubscription
             )
-        }
-        item {
-            Button(
-                onClick = { showDownloadPicker = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(52.dp),
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White
-                )
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_download),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.anime_detail_download),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
         item {
             TabRow(
@@ -182,7 +157,7 @@ private fun DetailContent(
                 EpisodeRow(
                     episode = episode,
                     posterUrl = detail.posterUrl,
-                    onClick = { onOpenEpisode(episode, detail.title) }
+                    onClick = { onOpenEpisode(episode, detail.title, detail.posterUrl) }
                 )
             }
         } else {
@@ -216,7 +191,7 @@ private fun DetailContent(
             onDismiss = { showDownloadPicker = false },
             onSelect = { episode ->
                 showDownloadPicker = false
-                onOpenEpisode(episode, detail.title)
+                onOpenEpisode(episode, detail.title, detail.posterUrl)
             }
         )
     }
@@ -249,11 +224,7 @@ private fun PosterHero(detail: AnimeDetail) {
 }
 
 @Composable
-private fun DetailHeader(
-    detail: AnimeDetail,
-    subscribed: Boolean,
-    onToggleSubscription: () -> Unit
-) {
+private fun DetailHeader(detail: AnimeDetail) {
     Column(
         modifier = Modifier.padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -322,64 +293,7 @@ private fun DetailHeader(
                         )
                     }
                 }
-                FilterChip(
-                    selected = subscribed,
-                    onClick = onToggleSubscription,
-                    label = {
-                        Text(
-                            text = stringResource(
-                                if (subscribed) {
-                                    R.string.anime_detail_unsubscribe
-                                } else {
-                                    R.string.anime_detail_subscribe
-                                }
-                            )
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(
-                                if (subscribed) {
-                                    R.drawable.ic_check_circle
-                                } else {
-                                    R.drawable.ic_subscriptions
-                                }
-                            ),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                )
             }
-        } else {
-            FilterChip(
-                selected = subscribed,
-                onClick = onToggleSubscription,
-                label = {
-                    Text(
-                        text = stringResource(
-                            if (subscribed) {
-                                R.string.anime_detail_unsubscribe
-                            } else {
-                                R.string.anime_detail_subscribe
-                            }
-                        )
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(
-                            if (subscribed) {
-                                R.drawable.ic_check_circle
-                            } else {
-                                R.drawable.ic_subscriptions
-                            }
-                        ),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            )
         }
 
         if (detail.synopsis.isNotBlank()) {
@@ -389,6 +303,78 @@ private fun DetailHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 5,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailActions(
+    subscribed: Boolean,
+    onDownload: () -> Unit,
+    onToggleSubscription: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Button(
+            onClick = onDownload,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White
+            )
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_download),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.anime_detail_download),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        OutlinedButton(
+            onClick = onToggleSubscription,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = MaterialTheme.colorScheme.primary
+            )
+        ) {
+            Icon(
+                painter = painterResource(
+                    if (subscribed) {
+                        R.drawable.ic_check_circle
+                    } else {
+                        R.drawable.ic_subscriptions
+                    }
+                ),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(
+                    if (subscribed) {
+                        R.string.anime_detail_unsubscribe
+                    } else {
+                        R.string.anime_detail_subscribe
+                    }
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
             )
         }
     }

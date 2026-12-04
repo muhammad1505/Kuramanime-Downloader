@@ -2,11 +2,13 @@ package com.kuramanime.downloader.ui.screens.settings
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,10 +26,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -43,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -104,6 +108,15 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
     val folderLabel = settings.downloadFolderUri
         ?.let { storedUri -> Uri.parse(storedUri).lastPathSegment ?: storedUri }
         ?: stringResource(R.string.settings_folder_default)
+    val defaultFolderPath = remember(context) {
+        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.absolutePath
+            ?: "Android/data/${context.packageName}/files/Download"
+    }
+    val folderNote = if (settings.downloadFolderUri == null) {
+        stringResource(R.string.settings_folder_note_default, defaultFolderPath)
+    } else {
+        stringResource(R.string.settings_folder_note_custom)
+    }
 
     Column(
         modifier = Modifier
@@ -123,6 +136,7 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
                 iconRes = R.drawable.ic_folder,
                 title = stringResource(R.string.settings_folder),
                 value = folderLabel,
+                subtitle = folderNote,
                 onClick = { folderPicker.launch(null) }
             )
             if (settings.downloadFolderUri != null) {
@@ -137,6 +151,7 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
                 iconRes = R.drawable.ic_hd,
                 title = stringResource(R.string.settings_quality),
                 value = settings.defaultQuality ?: autoLabel,
+                subtitle = stringResource(R.string.settings_quality_note),
                 onClick = { showQualityDialog = true }
             )
             SettingsDivider()
@@ -144,6 +159,7 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
                 iconRes = R.drawable.ic_source,
                 title = stringResource(R.string.settings_source),
                 value = settings.defaultSource ?: autoLabel,
+                subtitle = stringResource(R.string.settings_source_note),
                 onClick = { showSourceDialog = true }
             )
             SettingsDivider()
@@ -230,12 +246,12 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
     }
 
     if (showQualityDialog) {
-        EditValueDialog(
-            title = stringResource(R.string.settings_quality_dialog_title),
-            hint = stringResource(R.string.settings_quality_hint),
-            initialValue = settings.defaultQuality.orEmpty(),
+        QualityDialog(
+            current = settings.defaultQuality,
+            fileTypes = stringArrayResource(R.array.settings_quality_file_types).toList(),
+            resolutions = stringArrayResource(R.array.settings_quality_resolutions).toList(),
             onDismiss = { showQualityDialog = false },
-            onConfirm = { value ->
+            onSelect = { value ->
                 viewModel.setDefaultQuality(value)
                 showQualityDialog = false
             }
@@ -243,12 +259,11 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
     }
 
     if (showSourceDialog) {
-        EditValueDialog(
-            title = stringResource(R.string.settings_source_dialog_title),
-            hint = stringResource(R.string.settings_source_hint),
-            initialValue = settings.defaultSource.orEmpty(),
+        SourceDialog(
+            current = settings.defaultSource,
+            hosts = stringArrayResource(R.array.settings_source_hosts).toList(),
             onDismiss = { showSourceDialog = false },
-            onConfirm = { value ->
+            onSelect = { value ->
                 viewModel.setDefaultSource(value)
                 showSourceDialog = false
             }
@@ -509,8 +524,9 @@ private fun ConnectionsDialog(
                     onValueChange = onValueChange,
                     valueRange = SettingsSanitizer.MIN_CONNECTIONS.toFloat()..
                         SettingsSanitizer.MAX_CONNECTIONS.toFloat(),
-                    steps = SettingsSanitizer.MAX_CONNECTIONS -
-                        SettingsSanitizer.MIN_CONNECTIONS - 1
+                    // Slider kontinu membuat gerakan jempol halus; nilai
+                    // dibulatkan saat disimpan.
+                    steps = 0
                 )
                 Text(
                     text = stringResource(R.string.settings_connections_note),
@@ -566,39 +582,96 @@ private fun IntervalDialog(current: Int, onDismiss: () -> Unit, onSelect: (Int) 
 }
 
 @Composable
-private fun EditValueDialog(
-    title: String,
-    hint: String,
-    initialValue: String,
+private fun QualityDialog(
+    current: String?,
+    fileTypes: List<String>,
+    resolutions: List<String>,
     onDismiss: () -> Unit,
-    onConfirm: (String?) -> Unit
+    onSelect: (String?) -> Unit
 ) {
-    var value by remember { mutableStateOf(initialValue) }
+    var selectedType by remember(current) { mutableStateOf(qualityTypeOf(current)) }
+    var selectedResolution by remember(current) {
+        mutableStateOf(qualityResolutionOf(current))
+    }
+    val automatic = selectedType == null && selectedResolution == null
+    val canSave = automatic || (selectedType != null && selectedResolution != null)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(stringResource(R.string.settings_quality_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text(hint) }
-                )
+            Column(
+                modifier = Modifier.heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
-                    text = stringResource(R.string.settings_optional_hint),
+                    text = stringResource(R.string.settings_quality_dialog_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(4.dp))
+                FilterChip(
+                    selected = automatic,
+                    onClick = {
+                        selectedType = null
+                        selectedResolution = null
+                    },
+                    label = { Text(stringResource(R.string.settings_value_auto)) }
+                )
+                Text(
+                    text = stringResource(R.string.settings_quality_type_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    fileTypes.forEach { type ->
+                        FilterChip(
+                            selected = selectedType == type,
+                            onClick = { selectedType = type },
+                            label = { Text(type) }
+                        )
+                    }
+                }
+                if (selectedType != null) {
+                    Text(
+                        text = stringResource(R.string.settings_quality_resolution_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        resolutions.forEach { resolution ->
+                            FilterChip(
+                                selected = selectedResolution == resolution,
+                                onClick = { selectedResolution = resolution },
+                                label = { Text(resolution) }
+                            )
+                        }
+                    }
+                }
+                if (current != null && !canSave) {
+                    Text(
+                        text = current,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
+                enabled = canSave,
                 onClick = {
-                    onConfirm(value.trim().takeIf { it.isNotEmpty() })
+                    val value = if (selectedType != null && selectedResolution != null) {
+                        "$selectedType $selectedResolution"
+                    } else {
+                        null
+                    }
+                    onSelect(value)
                 }
             ) {
                 Text(stringResource(R.string.action_save))
@@ -610,4 +683,88 @@ private fun EditValueDialog(
             }
         }
     )
+}
+
+@Composable
+private fun SourceDialog(
+    current: String?,
+    hosts: List<String>,
+    onDismiss: () -> Unit,
+    onSelect: (String?) -> Unit
+) {
+    var selected by remember(current) { mutableStateOf(current) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_source_dialog_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_source_dialog_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SourceOption(
+                    label = stringResource(R.string.settings_value_auto),
+                    selected = selected == null,
+                    onClick = { selected = null }
+                )
+                hosts.forEach { host ->
+                    SourceOption(
+                        label = host,
+                        selected = selected == host,
+                        onClick = { selected = host }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSelect(selected) }) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun SourceOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(Modifier.width(8.dp))
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private fun qualityTypeOf(value: String?): String? {
+    if (value == null) return null
+    return Regex("""(?i)\b(MKV|MP4|WEBM)\b""")
+        .find(value)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.uppercase()
+}
+
+private fun qualityResolutionOf(value: String?): String? {
+    if (value == null) return null
+    return Regex("""(?i)\b(\d{3,4}p)\b""")
+        .find(value)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.lowercase()
 }

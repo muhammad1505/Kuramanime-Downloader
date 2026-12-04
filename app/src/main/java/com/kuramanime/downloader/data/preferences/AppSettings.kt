@@ -1,7 +1,7 @@
 package com.kuramanime.downloader.data.preferences
 
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.DARK,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val downloadFolderUri: String? = null,
     val defaultQuality: String? = null,
     val defaultSource: String? = null,

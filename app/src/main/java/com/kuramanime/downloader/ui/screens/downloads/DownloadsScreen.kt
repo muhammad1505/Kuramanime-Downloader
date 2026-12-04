@@ -1,5 +1,8 @@
 package com.kuramanime.downloader.ui.screens.downloads
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +54,7 @@ import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.InitialThumb
 import com.kuramanime.downloader.ui.components.LoadingScreen
+import com.kuramanime.downloader.ui.components.PosterImage
 import com.kuramanime.downloader.ui.components.labelRes
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 import com.kuramanime.downloader.util.formatEpisode
@@ -286,6 +290,19 @@ private fun DownloadCard(
     } else {
         null
     }
+    val targetProgress = if (total != null && total > 0L) {
+        (download.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    // Database hanya menulis progres beberapa kali per detik. Animasi linier
+    // membuat bilah bergerak halus di antara pembaruan tersebut, terutama saat
+    // unduhan paralel memperbarui beberapa kartu sekaligus.
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 650, easing = LinearEasing),
+        label = "download-progress"
+    )
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -296,7 +313,7 @@ private fun DownloadCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PosterThumb(title = download.animeTitle)
+                DownloadThumb(download = download)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -376,9 +393,7 @@ private fun DownloadCard(
             ) {
                 if (total != null && total > 0L) {
                     LinearProgressIndicator(
-                        progress = {
-                            (download.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f)
-                        },
+                        progress = { animatedProgress },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(5.dp)
@@ -425,8 +440,19 @@ private fun DownloadCard(
 }
 
 @Composable
-private fun PosterThumb(title: String) {
-    InitialThumb(title = title, iconRes = R.drawable.ic_download)
+private fun DownloadThumb(download: DownloadEntity) {
+    val posterUrl = download.posterUrl
+    if (posterUrl.isNullOrBlank()) {
+        InitialThumb(title = download.animeTitle, iconRes = R.drawable.ic_download)
+    } else {
+        PosterImage(
+            url = posterUrl,
+            contentDescription = download.animeTitle,
+            modifier = Modifier
+                .size(width = 58.dp, height = 74.dp)
+                .clip(RoundedCornerShape(14.dp))
+        )
+    }
 }
 
 @Composable

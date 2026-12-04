@@ -15,7 +15,9 @@ data class DownloadRequest(
     val source: String,
     val url: String,
     /** Halaman episode, dipakai untuk mengambil mirror pengganti saat unduhan gagal. */
-    val episodeUrl: String? = null
+    val episodeUrl: String? = null,
+    /** Sampul anime untuk antrean dan daftar unduhan selesai. */
+    val posterUrl: String? = null
 )
 
 class DownloadRepository(
@@ -51,6 +53,7 @@ class DownloadRepository(
                 url = request.url,
                 fileName = buildFileName(request),
                 episodeUrl = request.episodeUrl,
+                posterUrl = request.posterUrl,
                 status = DownloadStatus.PENDING
             )
         )

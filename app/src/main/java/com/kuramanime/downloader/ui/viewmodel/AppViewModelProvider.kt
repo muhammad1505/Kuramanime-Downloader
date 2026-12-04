@@ -47,7 +47,8 @@ object AppViewModelProvider {
         container: AppContainer,
         episodeUrl: String,
         animeTitle: String,
-        episodeNumber: Int
+        episodeNumber: Int,
+        posterUrl: String? = null
     ): ViewModelProvider.Factory = viewModelFactory {
         initializer {
             EpisodeLinksViewModel(
@@ -55,7 +56,8 @@ object AppViewModelProvider {
                 downloads = container.downloadRepository,
                 animeTitle = animeTitle.ifBlank { episodeUrl },
                 episodeNumber = episodeNumber,
-                episodeUrl = episodeUrl
+                episodeUrl = episodeUrl,
+                posterUrl = posterUrl
             )
         }
     }

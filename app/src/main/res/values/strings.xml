@@ -152,6 +152,60 @@
     <string name="player_track_auto">Otomatis</string>
     <string name="player_track_off">Nonaktif</string>
     <string name="player_track_fallback">Jalur</string>
+    <string name="player_settings">Setelan pemutar</string>
+    <string name="player_more">Menu pemutar</string>
+    <string name="player_lock">Kunci kontrol</string>
+    <string name="player_unlock">Buka kunci</string>
+    <string name="player_locked_hint">Kontrol terkunci. Ketuk untuk membuka.</string>
+    <string name="player_lock_note">Sembunyikan kontrol agar tidak tersentuh saat menonton.</string>
+    <string name="player_screenshot">Tangkapan layar</string>
+    <string name="player_screenshot_saved">Tangkapan layar disimpan</string>
+    <string name="player_screenshot_saving">Menyimpan tangkapan layar…</string>
+    <string name="player_screenshot_saved_path">Tersimpan di %1$s</string>
+    <string name="player_screenshot_failed">Frame video belum siap. Tunggu sebentar lalu coba lagi.</string>
+    <string name="player_screenshot_permission">Izin penyimpanan diperlukan untuk menyimpan tangkapan layar.</string>
+    <string name="player_pip">Gambar dalam gambar</string>
+    <string name="player_pip_failed">Mode gambar dalam gambar tidak tersedia di perangkat ini.</string>
+    <string name="player_sleep_timer">Timer tidur</string>
+    <string name="player_sleep_off">Mati</string>
+    <string name="player_sleep_value">%1$d menit</string>
+    <string name="player_sleep_remaining">Sisa %1$s</string>
+    <string name="player_sleep_finished">Timer tidur selesai. Pemutaran dijeda.</string>
+    <string name="player_sleep_active">Timer tidur %1$d menit</string>
+    <string name="player_speed_changed">Kecepatan %1$s×</string>
+    <string name="player_subtitle_size">Ukuran subtitle</string>
+    <string name="player_subtitle_size_small">Kecil</string>
+    <string name="player_subtitle_size_normal">Normal</string>
+    <string name="player_subtitle_size_large">Besar</string>
+    <string name="player_subtitle_none">Tidak ada subtitle</string>
+    <string name="player_audio_none">Tidak ada jalur audio</string>
+    <string name="player_video_info">Video %1$s</string>
+    <string name="player_video_unknown">Video</string>
+    <string name="player_brightness">Kecerahan</string>
+    <string name="player_volume">Volume</string>
+    <string name="player_seek_position">Posisi pemutaran</string>
+    <string name="player_seek_forward">Maju %1$d detik</string>
+    <string name="player_seek_backward">Mundur %1$d detik</string>
+    <string name="player_ended">Pemutaran selesai</string>
+    <string name="player_replay">Putar ulang</string>
+    <string name="player_close_panel">Tutup panel</string>
+    <string name="player_panel_subtitle">Subtitle</string>
+    <string name="player_panel_audio">Audio</string>
+    <string name="player_panel_settings">Setelan</string>
+    <string name="player_panel_playback">Pemutaran</string>
+    <string name="player_panel_tracks">Jalur</string>
+    <string name="player_panel_actions">Aksi cepat</string>
+    <string name="player_ratio_changed">Rasio %1$s</string>
+    <string name="player_gesture_hint">Ketuk dua kali untuk maju atau mundur 10 detik. Geser untuk mengatur kecerahan, volume, atau posisi.</string>
+    <string name="player_panel_note">Subtitle dan audio mengikuti jalur yang tersedia di berkas video.</string>
+    <string name="player_panel_sleep_note">Pemutaran dijeda otomatis saat timer habis.</string>
+    <string name="player_panel_screenshot_note">Menyimpan frame video ke galeri.</string>
+    <string name="player_track_default">Bawaan</string>
+    <string name="player_track_softsub">Softsub</string>
+    <string name="player_video_quality">%1$dp</string>
+    <string name="player_buffering">Memuat video…</string>
+    <string name="player_controls">Kontrol pemutar</string>
+    <string name="player_quality_unknown">Kualitas tidak diketahui</string>
 
     <string name="downloads_empty_title">Belum ada unduhan</string>
     <string name="downloads_empty_body">Antrean masih kosong. Buka detail anime, pilih episode, lalu ketuk ikon unduh pada salah satu mirror.</string>
@@ -267,22 +321,60 @@
     <string name="settings_folder">Folder unduhan</string>
     <string name="settings_folder_default">Folder default aplikasi</string>
     <string name="settings_folder_note">Folder dipilih melalui Storage Access Framework. Izin akses disimpan untuk unduhan berikutnya.</string>
+    <string name="settings_folder_note_default">Disimpan di %1$s. Pilih folder lain agar mudah dibuka dari galeri atau pengelola berkas.</string>
+    <string name="settings_folder_note_custom">Folder pilihan disimpan lewat izin Storage Access Framework.</string>
     <string name="settings_quality">Kualitas default</string>
     <string name="settings_source">Sumber default</string>
     <string name="settings_value_auto">Otomatis</string>
     <string name="settings_quality_dialog_title">Kualitas default</string>
     <string name="settings_source_dialog_title">Sumber default</string>
     <string name="settings_quality_hint">Contoh: MKV 720p</string>
+    <string name="settings_quality_note">Pilih tipe file, lalu resolusi.</string>
+    <string name="settings_quality_dialog_note">Pilih tipe file lebih dulu, kemudian resolusi yang diinginkan.</string>
+    <string name="settings_quality_type_label">Tipe file</string>
+    <string name="settings_quality_resolution_label">Resolusi</string>
     <string name="settings_interval">Jadwal pengecekan</string>
     <string name="settings_interval_value">Setiap %1$d jam</string>
     <string name="settings_interval_dialog_title">Jadwal pengecekan episode</string>
     <string name="settings_interval_note">Pengecekan latar belakang hanya memproses langganan bermode Notifikasi. Mode Otomatis dijalankan saat aplikasi dibuka.</string>
     <string name="settings_source_hint">Contoh: Mirror utama</string>
+    <string name="settings_source_note">Mengikuti host mirror yang tersedia di halaman episode.</string>
+    <string name="settings_source_dialog_note">Pilih host mirror yang didukung aplikasi. Pilih Otomatis untuk membiarkan aplikasi menentukan.</string>
     <string name="settings_optional_hint">Kosongkan untuk otomatis.</string>
     <string name="settings_connections">Koneksi paralel</string>
     <string name="settings_connections_value">%1$d koneksi</string>
     <string name="settings_connections_note">Nilai awal 3. Naikkan hanya jika jaringan dan perangkat mendukung. Perangkat 4 GB RAM disarankan tetap di 3 sampai 4 koneksi.</string>
     <string name="settings_connections_dialog_title">Koneksi paralel</string>
+    <string-array name="settings_quality_file_types">
+        <item>MKV</item>
+        <item>MP4</item>
+        <item>WEBM</item>
+    </string-array>
+    <string-array name="settings_quality_resolutions">
+        <item>1080p</item>
+        <item>720p</item>
+        <item>480p</item>
+        <item>360p</item>
+    </string-array>
+    <string-array name="settings_source_hosts">
+        <item>Extra</item>
+        <item>kDrive</item>
+        <item>kTurbo</item>
+        <item>GDrive</item>
+        <item>MediaFire</item>
+        <item>Pixeldrain</item>
+        <item>Gofile</item>
+        <item>Zippy</item>
+        <item>Mp4Upload</item>
+        <item>Sendvid</item>
+        <item>Acefile</item>
+        <item>Krakenfiles</item>
+        <item>Terabox</item>
+        <item>Buzzheavier</item>
+        <item>Streamtape</item>
+        <item>Doodstream</item>
+        <item>Filemoon</item>
+    </string-array>
     <string name="settings_more">Lainnya</string>
     <string name="settings_player_title">Pemutar Video</string>
     <string name="settings_tracks_title">Subtitle &amp; Audio</string>

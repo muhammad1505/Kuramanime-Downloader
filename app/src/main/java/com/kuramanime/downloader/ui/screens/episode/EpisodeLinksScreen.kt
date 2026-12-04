@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +45,7 @@ import com.kuramanime.downloader.data.remote.EpisodeMirror
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.InitialThumb
+import com.kuramanime.downloader.ui.components.PosterImage
 import com.kuramanime.downloader.ui.components.StageNote
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 import java.net.URI
@@ -54,6 +56,7 @@ fun EpisodeLinksScreen(
     episodeUrl: String,
     animeTitle: String,
     episodeNumber: Int,
+    posterUrl: String? = null,
     onPlay: (EpisodeMirror) -> Unit
 ) {
     val viewModel: EpisodeLinksViewModel = viewModel(
@@ -61,7 +64,8 @@ fun EpisodeLinksScreen(
             container = container,
             episodeUrl = episodeUrl,
             animeTitle = animeTitle,
-            episodeNumber = episodeNumber
+            episodeNumber = episodeNumber,
+            posterUrl = posterUrl
         )
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -87,6 +91,7 @@ fun EpisodeLinksScreen(
         else -> MirrorList(
             animeTitle = animeTitle,
             episodeNumber = episodeNumber,
+            posterUrl = posterUrl,
             mirrors = state.mirrors,
             canPlay = container.mediaResolver::canPlay,
             onPlay = onPlay,
@@ -153,6 +158,7 @@ private fun stageText(stage: EpisodeLoadStage): String = when (stage) {
 private fun MirrorList(
     animeTitle: String,
     episodeNumber: Int,
+    posterUrl: String?,
     mirrors: List<EpisodeMirror>,
     canPlay: (String) -> Boolean,
     onPlay: (EpisodeMirror) -> Unit,
@@ -170,6 +176,7 @@ private fun MirrorList(
             EpisodeHeader(
                 animeTitle = animeTitle,
                 episodeNumber = episodeNumber,
+                posterUrl = posterUrl,
                 linkCount = mirrors.size
             )
         }
@@ -207,6 +214,7 @@ private fun MirrorList(
 private fun EpisodeHeader(
     animeTitle: String,
     episodeNumber: Int,
+    posterUrl: String?,
     linkCount: Int
 ) {
     val fallbackTitle = stringResource(R.string.title_episode_links)
@@ -229,10 +237,20 @@ private fun EpisodeHeader(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            InitialThumb(
-                title = animeTitle.ifBlank { fallbackTitle },
-                iconRes = R.drawable.ic_play
-            )
+            if (!posterUrl.isNullOrBlank()) {
+                PosterImage(
+                    url = posterUrl,
+                    contentDescription = animeTitle.ifBlank { fallbackTitle },
+                    modifier = Modifier
+                        .size(width = 58.dp, height = 74.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+            } else {
+                InitialThumb(
+                    title = animeTitle.ifBlank { fallbackTitle },
+                    iconRes = R.drawable.ic_play
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

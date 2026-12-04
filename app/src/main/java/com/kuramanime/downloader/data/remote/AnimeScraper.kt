@@ -58,7 +58,14 @@ object AnimeScraper {
 
         val results = LinkedHashMap<String, AnimeSearchResult>()
 
-        fun add(title: String, url: String, meta: String, type: String, status: String) {
+        fun add(
+            title: String,
+            url: String,
+            meta: String,
+            type: String,
+            status: String,
+            posterUrl: String?
+        ) {
             val cleanUrl = url.substringBefore('#')
             if (cleanUrl.isBlank() || results.containsKey(cleanUrl)) {
                 return
@@ -71,7 +78,8 @@ object AnimeScraper {
                 url = cleanUrl,
                 meta = meta,
                 type = type,
-                status = status
+                status = status,
+                posterUrl = posterUrl
             )
         }
 
@@ -104,18 +112,22 @@ object AnimeScraper {
                 val status = cleanText(card.selectFirst(".d-none span")?.text()).orEmpty()
                 addMeta(status)
 
+                val poster = cleanText(card.attr("data-setbg"))
+                    ?: cleanText(card.selectFirst("img")?.absUrl("src"))
+
                 add(
                     title = cleanText(titleNode?.text()) ?: cleanText(link.text()).orEmpty(),
                     url = url,
                     meta = meta.joinToString(" · "),
                     type = kinds.firstOrNull().orEmpty(),
-                    status = status
+                    status = status,
+                    posterUrl = poster
                 )
             }
         } else {
             // Cadangan bila struktur kartu berubah: ambil tautan anime mana pun.
             for (link in container.select("a[href]")) {
-                add(link.text(), link.absUrl("href"), "", "", "")
+                add(link.text(), link.absUrl("href"), "", "", "", null)
             }
         }
 

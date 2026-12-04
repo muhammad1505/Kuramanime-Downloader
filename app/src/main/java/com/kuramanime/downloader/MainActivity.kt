@@ -3,6 +3,7 @@ package com.kuramanime.downloader
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,6 +26,7 @@ import com.kuramanime.downloader.data.preferences.resolveDark
 import com.kuramanime.downloader.ui.KuramaApp
 import com.kuramanime.downloader.ui.SplashScreen
 import com.kuramanime.downloader.ui.navigation.EpisodeTarget
+import com.kuramanime.downloader.ui.screens.player.PlayerPip
 import com.kuramanime.downloader.ui.theme.KuramaTheme
 import kotlinx.coroutines.delay
 
@@ -88,6 +90,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.episodeTarget()?.let { pendingEpisode.value = it }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        PlayerPip.inPip = isInPictureInPictureMode
     }
 
     private fun requestNotificationPermission() {

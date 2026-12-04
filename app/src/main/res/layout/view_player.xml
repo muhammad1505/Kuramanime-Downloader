@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    TextureView dipakai agar frame video bisa diambil untuk fitur tangkapan
+    layar dan komposisinya menyatu dengan overlay Compose. Controller bawaan
+    dimatikan karena pemutar menggambar kontrolnya sendiri.
+-->
+<androidx.media3.ui.PlayerView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/player_view"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black"
+    app:resize_mode="fit"
+    app:surface_type="texture_view"
+    app:use_controller="false" />

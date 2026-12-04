@@ -29,7 +29,7 @@ import com.kuramanime.downloader.data.local.entity.WatchProgressEntity
         HistoryEntity::class,
         WatchProgressEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -60,13 +60,24 @@ abstract class KuramaDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Versi 3 menyimpan URL poster pada unduhan. Data lama tetap valid
+         * dengan nilai NULL dan kartu memakai thumbnail inisial sebagai
+         * cadangan.
+         */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE downloads ADD COLUMN posterUrl TEXT")
+            }
+        }
+
         fun create(context: Context): KuramaDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 KuramaDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
