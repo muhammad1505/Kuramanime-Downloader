@@ -38,6 +38,29 @@ class MediaResolver(
 ) {
     private val gofileResolver = GofileResolver(client, logger)
 
+    /**
+     * Apakah tautan mirror ini bisa diputar langsung di aplikasi.
+     *
+     * Hanya host yang punya alur resolve di [resolve] yang pasti menghasilkan
+     * berkas media; host lain (MEGA terenkripsi, terabox, zippy, dst.) hanya
+     * bisa diunduh, jadi tombol putar dimatikan supaya pemutar tidak langsung
+     * gagal. Tautan yang sudah menunjuk berkas media tetap diizinkan walau
+     * host-nya belum dikenali.
+     */
+    fun canPlay(url: String?): Boolean {
+        if (url.isNullOrBlank()) {
+            return false
+        }
+        val host = hostOf(url)
+        if (host.isMegaHost()) {
+            return false
+        }
+        if (STREAMABLE_HOSTS.any { host == it || host.endsWith(".$it") }) {
+            return true
+        }
+        return DIRECT_MEDIA_PATH.containsMatchIn(url.lowercase())
+    }
+
     /** @throws SiteException bila tautan halaman tidak bisa diubah menjadi media. */
     suspend fun resolve(url: String): ResolvedMedia = withContext(Dispatchers.IO) {
         val host = hostOf(url)
@@ -354,6 +377,23 @@ class MediaResolver(
 
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val PIXELDRAIN_HOSTS = setOf("pixeldrain.com", "pixeldrain.net", "pixeldra.in")
+
+        /** Harus sejalan dengan cabang host di [resolve]. */
+        val STREAMABLE_HOSTS = PIXELDRAIN_HOSTS + setOf(
+            "kuramadrive.com",
+            "drive.google.com",
+            "docs.google.com",
+            "drive.usercontent.google.com",
+            "mediafire.com",
+            "dropbox.com",
+            "gofile.io",
+            "acefile.co",
+            "krakenfiles.com"
+        )
+        val DIRECT_MEDIA_PATH = Regex(
+            "\\.(mp4|mkv|m4v|webm|m3u8|mpd|mov|ts)(\\?|$)",
+            RegexOption.IGNORE_CASE
+        )
         val KURAMADRIVE_PATH = Regex(
             "^/(kdrive|kturbo)/([A-Za-z0-9_-]+)",
             RegexOption.IGNORE_CASE

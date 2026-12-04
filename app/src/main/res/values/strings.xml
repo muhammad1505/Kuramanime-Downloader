@@ -103,8 +103,10 @@
     <string name="episode_links_copied">Tautan disalin</string>
     <string name="episode_links_download">Unduh tautan ini</string>
     <string name="episode_links_play">Putar tautan ini</string>
+    <string name="episode_links_play_unavailable">Server ini tidak mendukung pemutaran langsung</string>
+    <string name="episode_links_play_unavailable_note">Tidak bisa diputar di aplikasi — gunakan unduh atau salin tautan</string>
     <string name="episode_links_queued">Masuk antrean unduhan</string>
-    <string name="episode_links_note">Ketuk ikon putar untuk menonton langsung, ikon unduh untuk memasukkan tautan ke antrean, atau ikon salin untuk menyalin tautan ke papan klip.</string>
+    <string name="episode_links_note">Ketuk ikon putar untuk menonton langsung, ikon unduh untuk memasukkan tautan ke antrean, atau ikon salin untuk menyalin tautan ke papan klip. Ikon putar hanya aktif pada server yang mendukung pemutaran langsung.</string>
     <string name="episode_links_loading_title">Memuat tautan unduhan</string>
     <string name="episode_links_loading_attempt">Percobaan %1$d dari %2$d</string>
     <string name="episode_links_loading_note">Proses ini bisa lebih lama di jaringan lambat. Aplikasi mencoba beberapa kali dulu sebelum menampilkan hasil.</string>

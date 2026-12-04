@@ -83,6 +83,7 @@ fun EpisodeLinksScreen(
         )
         else -> MirrorList(
             mirrors = state.mirrors,
+            canPlay = container.mediaResolver::canPlay,
             onPlay = onPlay,
             onDownload = { mirror ->
                 viewModel.download(mirror)
@@ -146,6 +147,7 @@ private fun stageText(stage: EpisodeLoadStage): String = when (stage) {
 @Composable
 private fun MirrorList(
     mirrors: List<EpisodeMirror>,
+    canPlay: (String) -> Boolean,
     onPlay: (EpisodeMirror) -> Unit,
     onDownload: (EpisodeMirror) -> Unit,
     onCopy: (String) -> Unit
@@ -169,6 +171,7 @@ private fun MirrorList(
             items(groupMirrors) { mirror ->
                 MirrorRow(
                     mirror = mirror,
+                    canPlay = canPlay,
                     onPlay = { onPlay(mirror) },
                     onDownload = { onDownload(mirror) },
                     onCopy = onCopy
@@ -188,11 +191,13 @@ private fun MirrorList(
 @Composable
 private fun MirrorRow(
     mirror: EpisodeMirror,
+    canPlay: (String) -> Boolean,
     onPlay: () -> Unit,
     onDownload: () -> Unit,
     onCopy: (String) -> Unit
 ) {
     val url = mirror.url
+    val playable = url != null && canPlay(url)
     val shape = MaterialTheme.shapes.medium
 
     Surface(
@@ -223,15 +228,36 @@ private fun MirrorRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (url != null && !playable) {
+                    Text(
+                        text = stringResource(R.string.episode_links_play_unavailable_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (url != null) {
                 Spacer(Modifier.width(4.dp))
-                IconButton(onClick = onPlay) {
+                // Dimatikan untuk host tanpa resolver media supaya pemutar tidak
+                // menerima halaman mirror dan langsung gagal.
+                IconButton(onClick = onPlay, enabled = playable) {
                     Icon(
                         painter = painterResource(R.drawable.ic_play),
-                        contentDescription = stringResource(R.string.episode_links_play),
+                        contentDescription = stringResource(
+                            if (playable) {
+                                R.string.episode_links_play
+                            } else {
+                                R.string.episode_links_play_unavailable
+                            }
+                        ),
                         modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = if (playable) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        }
                     )
                 }
                 IconButton(onClick = { onCopy(url) }) {
