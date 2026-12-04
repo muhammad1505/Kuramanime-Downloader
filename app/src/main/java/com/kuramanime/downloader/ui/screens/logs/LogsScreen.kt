@@ -1,5 +1,7 @@
 package com.kuramanime.downloader.ui.screens.logs
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,7 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,7 +54,15 @@ fun LogsScreen(container: AppContainer) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(R.string.logs_line_count, state.lines.size),
+                text = if (state.tag == null) {
+                    stringResource(R.string.logs_line_count, state.lines.size)
+                } else {
+                    stringResource(
+                        R.string.logs_filtered_count,
+                        state.visibleLines.size,
+                        state.lines.size
+                    )
+                },
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -79,6 +91,27 @@ fun LogsScreen(container: AppContainer) {
             }
         }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = state.tag == null,
+                onClick = { viewModel.selectTag(null) },
+                label = { Text(text = stringResource(R.string.logs_filter_all)) }
+            )
+            LOG_TAGS.forEach { tag ->
+                FilterChip(
+                    selected = state.tag == tag,
+                    onClick = { viewModel.selectTag(tag) },
+                    label = { Text(text = tag) }
+                )
+            }
+        }
+
         when {
             state.isLoading -> LoadingScreen(modifier = Modifier.weight(1f))
             error != null -> ErrorScreen(
@@ -93,17 +126,28 @@ fun LogsScreen(container: AppContainer) {
                 modifier = Modifier.weight(1f),
                 note = stringResource(R.string.logs_stage_note)
             )
+            state.visibleLines.isEmpty() -> EmptyStateScreen(
+                iconRes = R.drawable.ic_logs,
+                title = stringResource(R.string.logs_filter_empty_title),
+                body = stringResource(R.string.logs_filter_empty_body),
+                modifier = Modifier.weight(1f),
+                note = stringResource(R.string.logs_stage_note)
+            )
             else -> LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(16.dp)
             ) {
-                items(state.lines) { line ->
+                items(state.visibleLines) { line ->
                     Text(
                         text = line,
                         modifier = Modifier.padding(bottom = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (line.contains(WARN_MARKER) || line.contains(ERROR_MARKER)) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
@@ -140,3 +184,6 @@ fun LogsScreen(container: AppContainer) {
         )
     }
 }
+
+private const val WARN_MARKER = "[WARN]"
+private const val ERROR_MARKER = "[ERROR]"

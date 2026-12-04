@@ -207,6 +207,10 @@
     <string name="logs_clear_body">Log aktif akan diarsipkan, lalu log baru dimulai. Arsip lama tetap disimpan hingga batas 10 file.</string>
     <string name="logs_error">Gagal membaca log aplikasi.</string>
     <string name="logs_line_count">%1$d baris terakhir</string>
+    <string name="logs_filtered_count">%1$d dari %2$d baris</string>
+    <string name="logs_filter_all">Semua</string>
+    <string name="logs_filter_empty_title">Kategori ini kosong</string>
+    <string name="logs_filter_empty_body">Belum ada catatan untuk kategori yang dipilih.</string>
 
     <string name="settings_appearance_title">Tampilan</string>
     <string name="settings_theme">Tema aplikasi</string>
