@@ -29,6 +29,7 @@ data class ResolvedMedia(
  * Alur kDrive/kTurbo mengikuti `kurama-dl.py`: buka halaman file, minta token
  * ke API Kuramadrive, lalu tanya URL server yang aktif. Host yang tidak
  * dikenali dibiarkan apa adanya karena biasanya sudah berupa tautan langsung.
+ * MEGA ditolak dengan pesan jelas karena isinya terenkripsi AES-CTR.
  */
 class MediaResolver(
     private val client: OkHttpClient,
@@ -43,6 +44,13 @@ class MediaResolver(
             host == "drive.google.com" || host == "docs.google.com" -> resolveGoogleDrive(url)
             host.endsWith("mediafire.com") -> resolveMediaFire(url)
             host.endsWith("dropbox.com") -> resolveDropbox(url)
+            host.endsWith("gofile.io") -> resolveGofile(url)
+            host.endsWith("acefile.co") -> resolveAcefile(url)
+            host.endsWith("krakenfiles.com") -> resolveKrakenfiles(url)
+            host.isMegaHost() -> throw SiteException(
+                "Tautan MEGA terenkripsi dan belum bisa diputar di aplikasi. " +
+                    "Pakai server lain seperti kDrive atau kTurbo."
+            )
             else -> ResolvedMedia(url)
         }
         logger.info(TAG, "Resolusi $host -> ${hostOf(resolved.url)}")
@@ -168,6 +176,80 @@ class MediaResolver(
         return ResolvedMedia("$url${separator}dl=1")
     }
 
+    /** Ambil berkas terbesar dari folder publik Gofile. */
+    private fun resolveGofile(url: String): ResolvedMedia {
+        val uri = runCatching { URI(url) }.getOrNull()
+            ?: throw SiteException("Tautan Gofile tidak dikenali.")
+        val code = GOFILE_PATH.find(uri.path.orEmpty())?.groupValues?.get(1)
+            ?: uri.query.orEmpty().split('&')
+                .firstOrNull { it.startsWith("c=") }
+                ?.substringAfter("c=")
+                ?.takeIf { it.isNotBlank() }
+            ?: throw SiteException("Kode folder Gofile tidak ditemukan.")
+
+        val body = runCatching {
+            get(
+                "https://api.gofile.io/contents/$code?wt=$GOFILE_TOKEN",
+                mapOf("Accept" to "application/json")
+            )
+        }.getOrElse { error -> throw SiteException("API Gofile gagal: ${error.message}") }
+        val children = runCatching {
+            JSONObject(body).optJSONObject("data")?.optJSONObject("children")
+        }.getOrNull() ?: throw SiteException("Jawaban Gofile tidak berisi daftar berkas.")
+
+        var bestUrl: String? = null
+        var bestSize = -1L
+        for (key in children.keys()) {
+            val item = children.optJSONObject(key) ?: continue
+            if (!item.optString("type").equals("file", ignoreCase = true)) {
+                continue
+            }
+            val link = item.optString("link")
+            if (!link.startsWith("http")) {
+                continue
+            }
+            val size = item.optString("size").toLongOrNull() ?: 0L
+            if (size > bestSize) {
+                bestSize = size
+                bestUrl = link
+            }
+        }
+
+        val direct = bestUrl ?: throw SiteException("Berkas Gofile tidak ditemukan atau folder kosong.")
+        return ResolvedMedia(direct, mapOf("Referer" to url))
+    }
+
+    private fun resolveAcefile(url: String): ResolvedMedia {
+        val html = runCatching { get(url) }
+            .getOrElse { error -> throw SiteException("Gagal membuka Acefile: ${error.message}") }
+        val direct = firstLink(html, ACEFILE_PATTERNS)?.takeIf { it.startsWith("http") }
+            ?: throw SiteException("Tautan unduh Acefile tidak ditemukan.")
+        return ResolvedMedia(direct, mapOf("Referer" to url))
+    }
+
+    private fun resolveKrakenfiles(url: String): ResolvedMedia {
+        val html = runCatching { get(url) }
+            .getOrElse { error -> throw SiteException("Gagal membuka Krakenfiles: ${error.message}") }
+        val candidate = firstLink(html, KRAKENFILES_PATTERNS)
+            ?: throw SiteException("Tautan unduh Krakenfiles tidak ditemukan.")
+        val direct = runCatching { URI(KRAKENFILES_BASE).resolve(candidate).toString() }
+            .getOrDefault(candidate)
+        return ResolvedMedia(direct, mapOf("Referer" to url))
+    }
+
+    private fun firstLink(html: String, patterns: List<Regex>): String? {
+        for (pattern in patterns) {
+            val match = pattern.find(html) ?: continue
+            return match.groupValues[1].replace("&amp;", "&")
+        }
+        return null
+    }
+
+    private fun String.isMegaHost(): Boolean =
+        this == "mega.nz" || this.endsWith(".mega.nz") ||
+            this == "mega.co.nz" || this.endsWith(".mega.co.nz") ||
+            this == "mega.io" || this.endsWith(".mega.io")
+
     private fun get(url: String, headers: Map<String, String> = emptyMap()): String {
         val builder = Request.Builder()
             .url(url)
@@ -217,13 +299,47 @@ class MediaResolver(
     private companion object {
         const val TAG = "Resolver"
         const val KURAMADRIVE_AUTH = "Dll5gl7Vo8MyAKbGotIhr5OFi8JxMo4JD0oPS"
+        const val GOFILE_TOKEN = "4fd6sg89d7s6"
+        const val KRAKENFILES_BASE = "https://krakenfiles.com/"
         const val HTML_ACCEPT =
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val PIXELDRAIN_HOSTS = setOf("pixeldrain.com", "pixeldrain.net", "pixeldra.in")
-        val KURAMADRIVE_PATH = Regex("^/(kdrive|kturbo)/([A-Za-z0-9_-]+)", RegexOption.IGNORE_CASE)
+        val KURAMADRIVE_PATH = Regex(
+            "^/(kdrive|kturbo)/([A-Za-z0-9_-]+)",
+            RegexOption.IGNORE_CASE
+        )
         val PIXELDRAIN_PATH = Regex("^/(u|d)/([A-Za-z0-9_-]+)")
+        val GOFILE_PATH = Regex("^/d/([A-Za-z0-9_-]+)")
+        val ACEFILE_PATTERNS = listOf(
+            Regex(
+                """href="(https?://[^"]*acefile[^"]*/download/[^"]+)""",
+                RegexOption.IGNORE_CASE
+            ),
+            Regex(
+                """"(https?://[^"]*dl\d*\.acefile\.co/[^"]+)"""",
+                RegexOption.IGNORE_CASE
+            ),
+            Regex(
+                """data-url="(https?://[^"]*acefile[^"]+)""",
+                RegexOption.IGNORE_CASE
+            )
+        )
+        val KRAKENFILES_PATTERNS = listOf(
+            Regex(
+                """href="(https?://[^"]*krakenfiles\.com/download/[^"]+)""",
+                RegexOption.IGNORE_CASE
+            ),
+            Regex(
+                """"(https?://[^"]*krakenfiles\.com/download/[^"]+)"""",
+                RegexOption.IGNORE_CASE
+            ),
+            Regex(
+                """href="(/download/[^"]+)""",
+                RegexOption.IGNORE_CASE
+            )
+        )
         val GDRIVE_PATH = Regex("/file/d/([A-Za-z0-9_-]+)")
         val MEDIAFIRE_LINK = Regex(
             "href=\"(https://download[^\"]*mediafire\\.com/[^\"]+)\"",

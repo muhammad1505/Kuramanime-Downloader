@@ -268,7 +268,7 @@ object MirrorExtractor {
     private val MIRROR_KEYWORDS = listOf(
         "extra", "kdrive", "kturbo", "mega", "gdrive", "drive.google",
         "mediafire", "pixeldrain", "gofile", "zippy", "mp4upload", "sendvid",
-        "acefile", "file", "download", "unduh", "mirror", "server"
+        "acefile", "krakenfiles", "file", "download", "unduh", "mirror", "server"
     )
     private val SOCIAL_DOMAINS = listOf(
         "discord.com", "discord.gg", "facebook.com", "instagram.com",
