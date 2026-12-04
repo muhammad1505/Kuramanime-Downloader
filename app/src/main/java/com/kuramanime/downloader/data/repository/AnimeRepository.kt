@@ -8,11 +8,14 @@ import com.kuramanime.downloader.data.remote.AnimeInfoItem
 import com.kuramanime.downloader.data.remote.AnimeScraper
 import com.kuramanime.downloader.data.remote.AnimeSearchPage
 import com.kuramanime.downloader.data.remote.EpisodeLinkLoader
+import com.kuramanime.downloader.data.remote.EpisodeLoadStage
 import com.kuramanime.downloader.data.remote.EpisodeMirror
 import com.kuramanime.downloader.data.remote.KuramaHttpClient
+import com.kuramanime.downloader.data.remote.LinksNotReadyException
 import com.kuramanime.downloader.data.remote.MirrorExtractor
 import com.kuramanime.downloader.data.remote.SiteException
 import java.net.URLEncoder
+import kotlinx.coroutines.CancellationException
 
 /** Akses data anime dari situs sumber. */
 class AnimeRepository(
@@ -92,7 +95,11 @@ class AnimeRepository(
      * Tautan mirror satu episode. Bila tautan belum ada di HTML awal, alur
      * token situs dijalankan lewat [EpisodeLinkLoader].
      */
-    suspend fun episodeMirrors(episodeUrl: String): List<EpisodeMirror> {
+    suspend fun episodeMirrors(
+        episodeUrl: String,
+        onStage: (EpisodeLoadStage) -> Unit = {}
+    ): List<EpisodeMirror> {
+        onStage(EpisodeLoadStage.CONNECTING)
         val fetched = http.fetchPage(episodeUrl, referer = episodeUrl)
         val staticMirrors = MirrorExtractor.parseMirrors(fetched.html, fetched.finalUrl)
 
@@ -100,17 +107,24 @@ class AnimeRepository(
             fetched.html.contains(ERROR_MARKER) ||
             fetched.html.contains(READY_MARKER)
 
-        var dynamicError: String? = null
+        var dynamicFailure: Throwable? = null
         val dynamicMirrors = if (needsDynamic) {
-            runCatching { linkLoader.load(episodeUrl, fetched.html) }
-                .getOrElse { error ->
-                    dynamicError = error.message ?: error.javaClass.simpleName
-                    logger.warn(TAG, "Gagal memuat tautan dinamis: $dynamicError")
-                    emptyList()
-                }
+            try {
+                linkLoader.load(episodeUrl, fetched.html, onStage)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                dynamicFailure = error
+                logger.warn(
+                    TAG,
+                    "Gagal memuat tautan dinamis: ${error.message ?: error.javaClass.simpleName}"
+                )
+                emptyList()
+            }
         } else {
             emptyList()
         }
+        val dynamicError = dynamicFailure?.message
 
         // Tombol pada HTML awal belum tentu punya tautan. Entri tanpa URL hanya
         // dipertahankan bila tidak ada tautan sama sekali untuk kualitas dan
@@ -137,8 +151,14 @@ class AnimeRepository(
         )
 
         if (mirrors.none { it.url != null }) {
+            val failure = dynamicFailure
+            // Kegagalan jaringan/token diteruskan apa adanya supaya layar bisa
+            // membedakannya dari "situs memang belum menyiapkan tautan".
+            if (failure is SiteException) {
+                throw failure
+            }
             val reason = dynamicError?.let { " ($it)" }.orEmpty()
-            throw SiteException(NOT_READY_MESSAGE + reason)
+            throw LinksNotReadyException(NOT_READY_MESSAGE + reason)
         }
         return mirrors
     }

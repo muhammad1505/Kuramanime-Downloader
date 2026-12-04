@@ -1,5 +1,11 @@
 package com.kuramanime.downloader.ui.screens.logs
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -38,6 +46,8 @@ import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.LoadingScreen
 import com.kuramanime.downloader.ui.components.StageNote
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun LogsScreen(container: AppContainer) {
@@ -46,11 +56,18 @@ fun LogsScreen(container: AppContainer) {
     val error = state.error
     var showClearDialog by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
+    val copiedMessage = stringResource(R.string.logs_copied)
+    val emptyCopyMessage = stringResource(R.string.logs_copy_empty)
+    val exportLogs = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(TEXT_MIME)
+    ) { uri -> uri?.let(viewModel::export) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -67,26 +84,47 @@ fun LogsScreen(container: AppContainer) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            TextButton(onClick = viewModel::refresh) {
+            IconButton(
+                onClick = {
+                    if (state.visibleLines.isEmpty()) {
+                        Toast.makeText(context, emptyCopyMessage, Toast.LENGTH_SHORT).show()
+                    } else {
+                        copyText(context, state.visibleLines.joinToString("\n"))
+                        Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_refresh),
-                    contentDescription = null,
+                    painter = painterResource(R.drawable.ic_copy),
+                    contentDescription = stringResource(R.string.logs_copy),
                     modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = stringResource(R.string.action_refresh),
-                    modifier = Modifier.padding(start = 6.dp)
                 )
             }
-            TextButton(onClick = { showClearDialog = true }) {
+            IconButton(
+                onClick = {
+                    exportLogs.launch(
+                        "kuramanime-log-${EXPORT_NAME_FORMAT.format(LocalDateTime.now())}.txt"
+                    )
+                }
+            ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_delete),
-                    contentDescription = null,
+                    painter = painterResource(R.drawable.ic_download),
+                    contentDescription = stringResource(R.string.logs_export),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            IconButton(onClick = viewModel::refresh) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_refresh),
+                    contentDescription = stringResource(R.string.action_refresh),
                     modifier = Modifier.size(18.dp)
                 )
-                Text(
-                    text = stringResource(R.string.action_clear),
-                    modifier = Modifier.padding(start = 6.dp)
+            }
+            IconButton(onClick = { showClearDialog = true }) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = stringResource(R.string.action_clear),
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -103,7 +141,7 @@ fun LogsScreen(container: AppContainer) {
                 onClick = { viewModel.selectTag(null) },
                 label = { Text(text = stringResource(R.string.logs_filter_all)) }
             )
-            LOG_TAGS.forEach { tag ->
+            state.tags.forEach { tag ->
                 FilterChip(
                     selected = state.tag == tag,
                     onClick = { viewModel.selectTag(tag) },
@@ -111,6 +149,8 @@ fun LogsScreen(container: AppContainer) {
                 )
             }
         }
+
+        LogsExportStatus(state)
 
         when {
             state.isLoading -> LoadingScreen(modifier = Modifier.weight(1f))
@@ -185,5 +225,36 @@ fun LogsScreen(container: AppContainer) {
     }
 }
 
+/** Status kecil di bawah filter supaya hasil ekspor tetap terlihat setelah dialog tutup. */
+@Composable
+private fun LogsExportStatus(state: LogsUiState) {
+    val text = when {
+        state.isExporting -> stringResource(R.string.logs_export_running)
+        state.exportFailed -> stringResource(R.string.logs_export_failed)
+        state.exportedLines != null ->
+            stringResource(R.string.logs_exported, state.exportedLines)
+        else -> null
+    } ?: return
+
+    Text(
+        text = text,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (state.exportFailed) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    )
+}
+
+private fun copyText(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("log kuramanime", text))
+}
+
 private const val WARN_MARKER = "[WARN]"
 private const val ERROR_MARKER = "[ERROR]"
+private const val TEXT_MIME = "text/plain"
+
+private val EXPORT_NAME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")

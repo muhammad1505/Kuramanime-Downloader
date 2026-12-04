@@ -203,7 +203,9 @@ fun EmptyStateScreen(
     title: String,
     body: String,
     modifier: Modifier = Modifier.fillMaxSize(),
-    note: String? = null
+    note: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -234,6 +236,12 @@ fun EmptyStateScreen(
         if (note != null) {
             Spacer(Modifier.height(20.dp))
             StageNote(note)
+        }
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onAction) {
+                Text(actionLabel)
+            }
         }
     }
 }

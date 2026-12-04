@@ -57,7 +57,7 @@ class AppContainer(context: Context) {
         downloadDao = database.downloadDao(),
         historyDao = database.historyDao()
     )
-    val logRepository = LogRepository(logger)
+    val logRepository = LogRepository(appContext, logger)
     val backupManager = BackupManager(
         context = appContext,
         subscriptionDao = database.subscriptionDao(),

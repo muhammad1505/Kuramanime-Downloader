@@ -2,21 +2,30 @@ package com.kuramanime.downloader.ui.screens.episode
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kuramanime.downloader.data.remote.EpisodeLoadStage
 import com.kuramanime.downloader.data.remote.EpisodeMirror
+import com.kuramanime.downloader.data.remote.LinksNotReadyException
 import com.kuramanime.downloader.data.repository.AnimeRepository
 import com.kuramanime.downloader.data.repository.DownloadRepository
 import com.kuramanime.downloader.data.repository.DownloadRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class EpisodeLinksUiState(
     val isLoading: Boolean = true,
+    val stage: EpisodeLoadStage = EpisodeLoadStage.CONNECTING,
+    val attempt: Int = 1,
+    val totalAttempts: Int = 3,
     val mirrors: List<EpisodeMirror> = emptyList(),
+    /** Seluruh jatah waktu pemuatan habis sebelum ada jawaban pasti. */
+    val timedOut: Boolean = false,
     val error: String? = null
 )
 
@@ -39,20 +48,66 @@ class EpisodeLinksViewModel(
     fun load() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.value = EpisodeLinksUiState(
+                isLoading = true,
+                totalAttempts = TOTAL_ATTEMPTS
+            )
+
+            // Batas waktu total membuat layar tidak berputar selamanya saat
+            // jaringan sangat lambat; setiap permintaan tetap punya timeout
+            // sendiri di OkHttp.
+            val finished = withTimeoutOrNull(TOTAL_TIMEOUT_MS) { attemptLoad() }
+            if (finished == null) {
+                _uiState.update { it.copy(isLoading = false, timedOut = true) }
+            }
+        }
+    }
+
+    /**
+     * Beberapa putaran percobaan. Satu putaran sudah mengulang POST dengan
+     * token baru di [com.kuramanime.downloader.data.remote.EpisodeLinkLoader];
+     * putaran berikutnya menunggu jeda supaya situs punya waktu menyiapkan
+     * tautan atau koneksi pulih.
+     */
+    private suspend fun attemptLoad() {
+        var notReady = false
+        var lastError: String? = null
+
+        for (round in 1..TOTAL_ATTEMPTS) {
+            _uiState.update {
+                it.copy(attempt = round, stage = EpisodeLoadStage.CONNECTING)
+            }
+
             try {
-                val mirrors = repository.episodeMirrors(episodeUrl)
-                _uiState.update { it.copy(isLoading = false, mirrors = mirrors) }
+                val mirrors = repository.episodeMirrors(episodeUrl) { stage ->
+                    _uiState.update { current -> current.copy(stage = stage) }
+                }
+                if (mirrors.any { it.url != null }) {
+                    _uiState.update {
+                        it.copy(isLoading = false, mirrors = mirrors, error = null)
+                    }
+                    return
+                }
+                notReady = true
+                lastError = null
             } catch (error: CancellationException) {
                 throw error
+            } catch (error: LinksNotReadyException) {
+                notReady = true
+                lastError = null
             } catch (error: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = error.message ?: "Gagal memuat tautan unduhan episode."
-                    )
-                }
+                notReady = false
+                lastError = error.message ?: GENERIC_ERROR
             }
+
+            if (round < TOTAL_ATTEMPTS) {
+                _uiState.update { it.copy(stage = EpisodeLoadStage.RETRY) }
+                delay(ROUND_DELAY_MS * round)
+            }
+        }
+
+        _uiState.update {
+            it.copy(isLoading = false, error = if (notReady) null else lastError)
         }
     }
 
@@ -72,5 +127,12 @@ class EpisodeLinksViewModel(
                 )
             }
         }
+    }
+
+    private companion object {
+        const val TOTAL_ATTEMPTS = 3
+        const val ROUND_DELAY_MS = 1_200L
+        const val TOTAL_TIMEOUT_MS = 90_000L
+        const val GENERIC_ERROR = "Gagal memuat tautan unduhan episode."
     }
 }

@@ -105,6 +105,15 @@
     <string name="episode_links_play">Putar tautan ini</string>
     <string name="episode_links_queued">Masuk antrean unduhan</string>
     <string name="episode_links_note">Ketuk ikon putar untuk menonton langsung, ikon unduh untuk memasukkan tautan ke antrean, atau ikon salin untuk menyalin tautan ke papan klip.</string>
+    <string name="episode_links_loading_title">Memuat tautan unduhan</string>
+    <string name="episode_links_loading_attempt">Percobaan %1$d dari %2$d</string>
+    <string name="episode_links_loading_note">Proses ini bisa lebih lama di jaringan lambat. Aplikasi mencoba beberapa kali dulu sebelum menampilkan hasil.</string>
+    <string name="episode_links_stage_connecting">Menghubungi situs dan membaca halaman episode…</string>
+    <string name="episode_links_stage_token">Meminta token akses dari situs…</string>
+    <string name="episode_links_stage_links">Mengambil daftar tautan unduhan…</string>
+    <string name="episode_links_stage_retry">Belum berhasil, menunggu sebentar lalu mencoba lagi…</string>
+    <string name="episode_links_timeout">Waktu memuat tautan habis. Jaringan sedang lambat atau situs belum merespons; tekan coba lagi.</string>
+    <string name="episode_links_not_ready_note">Aplikasi sudah mencoba beberapa kali otomatis. Tunggu sebentar, lalu tekan coba lagi.</string>
     <string name="episode_quality_unknown">Tanpa kualitas</string>
 
     <string name="title_player">Pemutar</string>
@@ -211,6 +220,13 @@
     <string name="logs_filter_all">Semua</string>
     <string name="logs_filter_empty_title">Kategori ini kosong</string>
     <string name="logs_filter_empty_body">Belum ada catatan untuk kategori yang dipilih.</string>
+    <string name="logs_copy">Salin log yang terlihat</string>
+    <string name="logs_copied">Log disalin ke papan klip</string>
+    <string name="logs_copy_empty">Tidak ada log untuk disalin</string>
+    <string name="logs_export">Ekspor log ke berkas</string>
+    <string name="logs_export_running">Menyimpan log…</string>
+    <string name="logs_exported">Log disimpan (%1$d baris)</string>
+    <string name="logs_export_failed">Gagal menyimpan berkas log</string>
 
     <string name="settings_appearance_title">Tampilan</string>
     <string name="settings_theme">Tema aplikasi</string>

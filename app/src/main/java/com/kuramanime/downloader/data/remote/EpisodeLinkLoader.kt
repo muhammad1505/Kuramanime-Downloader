@@ -2,7 +2,16 @@ package com.kuramanime.downloader.data.remote
 
 import java.net.URI
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+
+/** Tahap pemuatan tautan dinamis, dipakai layar untuk menampilkan progres. */
+enum class EpisodeLoadStage {
+    CONNECTING,
+    TOKEN,
+    LINKS,
+    RETRY
+}
 
 /**
  * Memuat tautan unduhan episode yang dirender JavaScript.
@@ -17,7 +26,12 @@ import kotlinx.coroutines.delay
  */
 class EpisodeLinkLoader(private val http: KuramaHttpClient) {
 
-    suspend fun load(episodeUrl: String, html: String): List<EpisodeMirror> {
+    suspend fun load(
+        episodeUrl: String,
+        html: String,
+        onStage: (EpisodeLoadStage) -> Unit = {}
+    ): List<EpisodeMirror> {
+        onStage(EpisodeLoadStage.CONNECTING)
         val context = MirrorExtractor.parseLinkContext(html, episodeUrl)
         val env = fetchEnv(context, episodeUrl) ?: DEFAULT_ENV
         val page = fetchCurrentPage(context, episodeUrl)
@@ -27,24 +41,43 @@ class EpisodeLinkLoader(private val http: KuramaHttpClient) {
         val postUrl = sameOrigin(context.appUrl, episodeUrl)
 
         var mirrors: List<EpisodeMirror> = emptyList()
+        var lastError: Throwable? = null
         for (attempt in 1..ATTEMPTS) {
-            val token = fetchAccessToken(context, env, episodeUrl)
-                ?: throw SiteException(
-                    "Token akses halaman tidak didapat. Situs mungkin mengubah alurnya; coba lagi."
-                )
+            try {
+                onStage(EpisodeLoadStage.TOKEN)
+                val token = fetchAccessToken(context, env, episodeUrl)
+                    ?: throw SiteException(
+                        "Token akses halaman tidak didapat. Situs mungkin mengubah " +
+                            "alurnya; coba lagi."
+                    )
 
-            mirrors = postDownloadPage(postUrl, env, token, page, episodeUrl)
-            if (mirrors.any { it.url != null }) {
-                return mirrors
+                onStage(EpisodeLoadStage.LINKS)
+                mirrors = postDownloadPage(postUrl, env, token, page, episodeUrl)
+                if (mirrors.any { it.url != null }) {
+                    return mirrors
+                }
+                lastError = null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Jaringan putus di tengah alur token tidak boleh langsung
+                // menggagalkan layar; token baru di percobaan berikutnya sering
+                // berhasil ketika koneksi hanya tersendat sesaat.
+                lastError = error
             }
 
             // Situs kadang membalas halaman "tautan belum termuat" walau token
             // valid; percobaan ulang dengan token baru biasanya berhasil.
             if (attempt < ATTEMPTS) {
-                delay(RETRY_DELAY_MS)
+                onStage(EpisodeLoadStage.RETRY)
+                delay(RETRY_DELAY_MS * attempt)
             }
         }
 
+        val failure = lastError
+        if (failure != null && mirrors.none { it.url != null }) {
+            throw failure
+        }
         return mirrors
     }
 

@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,16 +30,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuramanime.downloader.AppContainer
 import com.kuramanime.downloader.R
+import com.kuramanime.downloader.data.remote.EpisodeLoadStage
 import com.kuramanime.downloader.data.remote.EpisodeMirror
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
-import com.kuramanime.downloader.ui.components.LoadingScreen
 import com.kuramanime.downloader.ui.components.StageNote
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 import java.net.URI
@@ -64,13 +67,19 @@ fun EpisodeLinksScreen(
     val error = state.error
 
     when {
-        state.isLoading -> LoadingScreen()
+        state.isLoading -> EpisodeLinksLoading(state)
+        state.timedOut -> ErrorScreen(
+            message = stringResource(R.string.episode_links_timeout),
+            onRetry = viewModel::load
+        )
         error != null -> ErrorScreen(message = error, onRetry = viewModel::load)
         state.mirrors.isEmpty() -> EmptyStateScreen(
             iconRes = R.drawable.ic_download,
             title = stringResource(R.string.episode_links_empty_title),
             body = stringResource(R.string.episode_links_empty_body),
-            note = stringResource(R.string.episode_links_note)
+            note = stringResource(R.string.episode_links_not_ready_note),
+            actionLabel = stringResource(R.string.action_retry),
+            onAction = viewModel::load
         )
         else -> MirrorList(
             mirrors = state.mirrors,
@@ -82,6 +91,56 @@ fun EpisodeLinksScreen(
             onCopy = { url -> copyLink(context, url) }
         )
     }
+}
+
+/**
+ * Progres bertahap supaya pengguna tahu aplikasi masih bekerja ketika
+ * jaringan lambat, bukan langsung menampilkan "tautan belum tersedia".
+ */
+@Composable
+private fun EpisodeLinksLoading(state: EpisodeLinksUiState) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator()
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = stringResource(R.string.episode_links_loading_title),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stageText(state.stage),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(
+                R.string.episode_links_loading_attempt,
+                state.attempt,
+                state.totalAttempts
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(22.dp))
+        StageNote(text = stringResource(R.string.episode_links_loading_note))
+    }
+}
+
+@Composable
+private fun stageText(stage: EpisodeLoadStage): String = when (stage) {
+    EpisodeLoadStage.CONNECTING -> stringResource(R.string.episode_links_stage_connecting)
+    EpisodeLoadStage.TOKEN -> stringResource(R.string.episode_links_stage_token)
+    EpisodeLoadStage.LINKS -> stringResource(R.string.episode_links_stage_links)
+    EpisodeLoadStage.RETRY -> stringResource(R.string.episode_links_stage_retry)
 }
 
 @Composable

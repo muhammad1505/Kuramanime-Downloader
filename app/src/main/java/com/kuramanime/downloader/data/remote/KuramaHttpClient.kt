@@ -5,8 +5,11 @@ import java.io.IOException
 import java.net.CookieManager
 import java.net.CookiePolicy
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
@@ -15,6 +18,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.Response
 
 /** User-Agent situs, dipakai scraper dan pemuat gambar poster. */
 const val SITE_USER_AGENT =
@@ -22,7 +26,14 @@ const val SITE_USER_AGENT =
         "Chrome/120.0 Mobile Safari/537.36"
 
 /** Kesalahan yang bisa ditampilkan langsung ke pengguna. */
-class SiteException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class SiteException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/**
+ * Situs menjawab dengan normal tetapi belum menyiapkan tautan unduhan untuk
+ * episode ini. Bisa dicoba lagi nanti tanpa mengubah pengaturan apa pun.
+ */
+class LinksNotReadyException(message: String, cause: Throwable? = null) :
+    SiteException(message, cause)
 
 data class SitePage(val html: String, val finalUrl: String)
 
@@ -58,9 +69,7 @@ class KuramaHttpClient(
         pathOrUrl: String,
         referer: String? = null,
         headers: Map<String, String> = emptyMap()
-    ): SitePage = withContext(Dispatchers.IO) {
-        executeWithFailover(pathOrUrl, referer, headers)
-    }
+    ): SitePage = executeWithFailover(pathOrUrl, referer, headers)
 
     suspend fun postForm(
         pathOrUrl: String,
@@ -68,14 +77,14 @@ class KuramaHttpClient(
         form: Map<String, String>,
         referer: String,
         headers: Map<String, String> = emptyMap()
-    ): SitePage = withContext(Dispatchers.IO) {
+    ): SitePage {
         val body = FormBody.Builder()
             .apply { form.forEach { (key, value) -> add(key, value) } }
             .build()
-        executePostWithFailover(pathOrUrl, referer, headers, query, body)
+        return executePostWithFailover(pathOrUrl, referer, headers, query, body)
     }
 
-    private fun executeWithFailover(
+    private suspend fun executeWithFailover(
         pathOrUrl: String,
         referer: String?,
         headers: Map<String, String>
@@ -105,7 +114,7 @@ class KuramaHttpClient(
      * POST yang tetap POST ketika situs mengalihkan domain. Setiap 301/302/
      * 303/307/308 diulang ke alamat [Location] dengan formulir yang sama.
      */
-    private fun executePost(
+    private suspend fun executePost(
         url: String,
         referer: String?,
         headers: Map<String, String>,
@@ -116,47 +125,41 @@ class KuramaHttpClient(
         var hop = 0
 
         while (hop <= MAX_POST_REDIRECTS) {
-            var next: String? = null
-            val request = newRequest(target, currentReferer, headers, body)
-            postClient.newCall(request).execute().use { response ->
-                val finalUrl = response.request.url.toString()
-                if (response.isRedirect) {
-                    val location = response.header("Location").orEmpty()
-                    next = response.request.url.resolve(location)?.toString()
-                    currentReferer = finalUrl
-                    logger?.info(
-                        TAG,
-                        "POST $finalUrl -> ${response.code}, lanjut ke ${next ?: location}"
-                    )
-                    return@use
-                }
-
-                if (!response.isSuccessful) {
-                    logger?.warn(TAG, "POST $finalUrl -> ${response.code}")
-                    throw SiteException("Situs mengembalikan kode ${response.code}.")
-                }
-
-                val html = response.body?.string().orEmpty()
-                if (html.isBlank()) {
-                    logger?.warn(TAG, "POST $finalUrl -> halaman kosong")
-                    throw SiteException(
-                        "Halaman tautan kosong. Struktur situs mungkin berubah."
-                    )
-                }
-                logger?.info(TAG, "POST $finalUrl -> ${response.code} (${html.length} karakter)")
-                return SitePage(html = html, finalUrl = finalUrl)
+            val raw = fetch(postClient, newRequest(target, currentReferer, headers, body))
+            val finalUrl = raw.url
+            if (raw.isRedirect) {
+                val location = raw.location.orEmpty()
+                val next = raw.url.toHttpUrlOrNull()?.resolve(location)?.toString()
+                currentReferer = finalUrl
+                logger?.info(
+                    TAG,
+                    "POST $finalUrl -> ${raw.code}, lanjut ke ${next ?: location}"
+                )
+                target = next
+                    ?: throw SiteException("Situs mengalihkan permintaan tautan tanpa tujuan.")
+                hop++
+                continue
             }
 
-            val destination = next
-                ?: throw SiteException("Situs mengalihkan permintaan tautan tanpa tujuan.")
-            target = destination
-            hop++
+            if (raw.code !in 200..299) {
+                logger?.warn(TAG, "POST $finalUrl -> ${raw.code}")
+                throw SiteException("Situs mengembalikan kode ${raw.code}.")
+            }
+
+            if (raw.html.isBlank()) {
+                logger?.warn(TAG, "POST $finalUrl -> halaman kosong")
+                throw SiteException(
+                    "Halaman tautan kosong. Struktur situs mungkin berubah."
+                )
+            }
+            logger?.info(TAG, "POST $finalUrl -> ${raw.code} (${raw.html.length} karakter)")
+            return SitePage(html = raw.html, finalUrl = finalUrl)
         }
 
         throw SiteException("Situs terlalu sering mengalihkan permintaan tautan.")
     }
 
-    private fun executePostWithFailover(
+    private suspend fun executePostWithFailover(
         pathOrUrl: String,
         referer: String?,
         headers: Map<String, String>,
@@ -211,27 +214,63 @@ class KuramaHttpClient(
         return builder.build()
     }
 
-    private fun execute(
+    private suspend fun execute(
         url: String,
         referer: String?,
         headers: Map<String, String>
     ): SitePage {
-        client.newCall(newRequest(url, referer, headers, body = null)).execute().use { response ->
-            val finalUrl = response.request.url.toString()
-            if (!response.isSuccessful) {
-                logger?.warn(TAG, "GET $url -> ${response.code}")
-                throw SiteException("Situs mengembalikan kode ${response.code}.")
-            }
-
-            val html = response.body?.string().orEmpty()
-            if (html.isBlank()) {
-                logger?.warn(TAG, "GET $finalUrl -> halaman kosong")
-                throw SiteException("Halaman situs kosong. Struktur situs mungkin berubah.")
-            }
-            logger?.info(TAG, "GET $finalUrl -> ${response.code} (${html.length} karakter)")
-            return SitePage(html = html, finalUrl = finalUrl)
+        val raw = fetch(client, newRequest(url, referer, headers, body = null))
+        if (raw.code !in 200..299) {
+            logger?.warn(TAG, "GET $url -> ${raw.code}")
+            throw SiteException("Situs mengembalikan kode ${raw.code}.")
         }
+
+        if (raw.html.isBlank()) {
+            logger?.warn(TAG, "GET ${raw.url} -> halaman kosong")
+            throw SiteException("Halaman situs kosong. Struktur situs mungkin berubah.")
+        }
+        logger?.info(TAG, "GET ${raw.url} -> ${raw.code} (${raw.html.length} karakter)")
+        return SitePage(html = raw.html, finalUrl = raw.url)
     }
+
+    /**
+     * Satu permintaan HTTP yang bisa dibatalkan coroutine. Memakai `enqueue`
+     * supaya `withTimeoutOrNull` di layar benar-benar menghentikan koneksi yang
+     * menggantung di jaringan lambat, bukan menunggu `callTimeout` selesai.
+     */
+    private suspend fun fetch(client: OkHttpClient, request: Request): RawPage =
+        suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(call: Call, error: IOException) {
+                        if (!continuation.isCancelled) {
+                            continuation.resumeWithException(error)
+                        }
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val result = runCatching {
+                            response.use {
+                                RawPage(
+                                    code = response.code,
+                                    isRedirect = response.isRedirect,
+                                    url = response.request.url.toString(),
+                                    location = response.header("Location"),
+                                    html = response.body?.string().orEmpty()
+                                )
+                            }
+                        }
+                        if (continuation.isCancelled) {
+                            return
+                        }
+                        result.onSuccess { page -> continuation.resume(page) }
+                            .onFailure { error -> continuation.resumeWithException(error) }
+                    }
+                }
+            )
+        }
 
     private fun appendQuery(url: String, query: Map<String, String>): String {
         val parsed = url.toHttpUrlOrNull() ?: return url
@@ -264,6 +303,14 @@ class KuramaHttpClient(
         val ordered = listOf(siteBase + path, DEFAULT_BASE + path, value).distinct()
         return if (preferGivenUrl) listOf(value) + ordered else ordered
     }
+
+    private data class RawPage(
+        val code: Int,
+        val isRedirect: Boolean,
+        val url: String,
+        val location: String?,
+        val html: String
+    )
 
     private fun rememberSiteBase(finalUrl: String) {
         val parsed = finalUrl.toHttpUrlOrNull() ?: return

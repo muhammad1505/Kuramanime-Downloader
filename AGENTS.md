@@ -129,6 +129,7 @@ Sebelum mengubah kode:
 - Jangan mengarang URL, selector, atau hasil scraping. Jangan menganggap semua konten tersedia dari HTML statis; sebagian tombol unduhan dirender JavaScript.
 - Jangan menyimpan token/kredensial rahasia di source code, dan jangan melewati autentikasi, CAPTCHA, DRM, atau pembatasan akses.
 - Tautan unduhan dinamis: `EpisodeLinkLoader` mengirim POST ke domain dari `#appUrl` halaman, mengulang POST (bukan GET) ketika situs mengalihkan domain, lalu mencoba sekali lagi dengan token baru bila balasan belum berisi tautan. Jangan memakai redirect otomatis OkHttp untuk POST: pada 301/302/303 OkHttp mengubahnya menjadi GET, isi formulir hilang, dan situs membalas halaman "Terjadi kesalahan saat mengambil tautan unduh" sehingga aplikasi menampilkan pesan tautan belum siap. `KuramaHttpClient.postClient` (`followRedirects = false`) yang menangani ini.
+- Ketahanan jaringan: layar tautan menampilkan progres bertahap (`EpisodeLoadStage`) dan `EpisodeLinksViewModel` mengulang beberapa putaran dengan jeda sebelum menyimpulkan hasil, dibatasi `withTimeoutOrNull` 90 detik. Kegagalan jaringan/token (`SiteException`) dibedakan dari situs yang memang belum menyiapkan tautan (`LinksNotReadyException`): yang pertama menampilkan layar galat dengan tombol coba lagi, yang kedua menampilkan keadaan kosong dengan tombol coba lagi.
 - Resolver per layanan dipisah agar mudah diperbaiki. `GofileResolver.kt` (port proyek SamehadakuDL) membuat akun tamu `POST https://api.gofile.io/accounts`, mengirim `X-Website-Token` (SHA-256 user-agent + bahasa + token akun + slot 4 jam + salt; salt diekstrak dari `https://gofile.io/js/wt.obf.js`, cadangan `KNOWN_SALTS`), lalu memilih berkas terbesar dan mengembalikan cookie `accountToken`. Acefile memakai `GET /f/<id>` untuk cookie lalu `GET /service/mirror_download/<id>`; mirror kosong berarti unduhan hanya tersedia lewat login.
 
 ---
@@ -168,6 +169,7 @@ Aturan:
 ## 10. Logging dan error
 
 - Gunakan `FileLogger`/`LogRepository` yang sudah ada. Jangan mencatat password, token, cookie, atau data autentikasi.
+- Layar Log membaca format `tanggal [LEVEL] [TAG] pesan`; filter kategori wajib memakai pola itu (bukan awal baris). Baris yang terlihat dapat disalin ke papan klip atau diekspor ke berkas `.txt` lewat Storage Access Framework (`LogRepository.export`).
 - Jangan menampilkan stack trace ke pengguna. Tampilkan pesan singkat berbahasa Indonesia, sedetail mungkin untuk diagnosa internal.
 - Setiap batas jaringan, penyimpanan, dan parsing wajib menangani error (timeout, koneksi gagal, HTTP error, HTML berubah).
 
