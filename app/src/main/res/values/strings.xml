@@ -3,7 +3,7 @@
     <string name="app_name">Kuramanime Downloader</string>
     <string name="app_brand_name">Kuramanime</string>
     <string name="app_brand_subtitle">Downloader</string>
-    <string name="splash_tagline">Unduh anime favoritmu dengan mudah &amp; cepat</string>
+    <string name="splash_tagline">Download Anime Favoritmu dengan Mudah &amp; Cepat</string>
     <string name="splash_progress">%1$d%%</string>
     <string name="splash_version">Versi pratinjau</string>
     <string name="app_tagline">Unduh, tonton, dan kelola anime</string>
@@ -37,6 +37,8 @@
     <string name="action_pick_folder">Pilih folder</string>
     <string name="action_use_default">Gunakan default</string>
     <string name="action_change">Ubah</string>
+    <string name="action_see_all">Lihat Semua</string>
+    <string name="action_more">Menu lainnya</string>
 
     <string name="common_loading">Memuat…</string>
     <string name="common_error">Terjadi kesalahan</string>
@@ -49,6 +51,10 @@
     <string name="home_hero_action">Mulai Sekarang</string>
     <string name="home_latest_title">Anime Terbaru</string>
     <string name="home_latest_empty">Belum ada anime terbaru yang dapat dimuat.</string>
+    <string name="home_continue_title">Lanjut Ditonton</string>
+    <string name="home_continue_episode">%1$s · %2$d%% ditonton</string>
+    <string name="home_continue_open">Lanjutkan %1$s</string>
+    <string name="home_continue_empty">Mulai tonton episode dari halaman detail anime, lalu posisi tontonan akan muncul di sini.</string>
     <string name="home_stats_title">Ringkasan</string>
     <string name="home_stat_subscriptions">Langganan</string>
     <string name="home_stat_active">Unduhan aktif</string>
@@ -93,11 +99,15 @@
     <string name="anime_detail_tab_info">Info Anime</string>
     <string name="anime_detail_score">%1$s</string>
     <string name="download_percent">%1$d%%</string>
-    <string name="anime_detail_episode_hint">Lihat tautan unduhan</string>
+    <string name="anime_detail_episode_hint">Buka tautan unduhan episode</string>
+    <string name="anime_detail_download">Download Anime</string>
+    <string name="anime_detail_download_dialog_title">Pilih episode untuk diunduh</string>
+    <string name="anime_detail_download_dialog_body">Pilih episode yang tautan unduhannya ingin dibuka.</string>
 
     <string name="title_episode_links">Tautan Unduhan</string>
     <string name="episode_links_empty_title">Tautan belum tersedia</string>
     <string name="episode_links_empty_body">Situs belum memuat tautan untuk episode ini. Episode baru biasanya butuh beberapa saat sebelum tautannya siap.</string>
+    <string name="episode_links_count">%1$d tautan tersedia</string>
     <string name="episode_links_unavailable">Tautan belum tersedia</string>
     <string name="episode_links_copy">Salin tautan</string>
     <string name="episode_links_copied">Tautan disalin</string>
@@ -125,6 +135,23 @@
     <string name="player_empty_title">Tautan belum dipilih</string>
     <string name="player_empty_body">Buka tautan unduhan episode, lalu ketuk ikon putar pada salah satu mirror.</string>
     <string name="player_resolve_failed">Tautan mirror tidak bisa diubah menjadi berkas video. Coba lagi atau pilih mirror lain.</string>
+    <string name="player_rewind">Mundur 10 detik</string>
+    <string name="player_forward">Maju 10 detik</string>
+    <string name="player_fullscreen">Layar penuh</string>
+    <string name="player_exit_fullscreen">Keluar dari layar penuh</string>
+    <string name="player_aspect_ratio">Rasio layar</string>
+    <string name="player_aspect_fit">Pas</string>
+    <string name="player_aspect_fill">Isi</string>
+    <string name="player_aspect_zoom">Zoom</string>
+    <string name="player_speed_label">Kecepatan</string>
+    <string name="player_subtitle_label">Subtitle</string>
+    <string name="player_audio_label">Audio</string>
+    <string name="player_play">Putar</string>
+    <string name="player_pause">Jeda</string>
+    <string name="player_episode">Episode %1$d</string>
+    <string name="player_track_auto">Otomatis</string>
+    <string name="player_track_off">Nonaktif</string>
+    <string name="player_track_fallback">Jalur</string>
 
     <string name="downloads_empty_title">Belum ada unduhan</string>
     <string name="downloads_empty_body">Antrean masih kosong. Buka detail anime, pilih episode, lalu ketuk ikon unduh pada salah satu mirror.</string>
@@ -148,6 +175,7 @@
     <string name="download_status_cancelled">Dibatalkan</string>
     <string name="download_attempts">Percobaan: %1$d</string>
     <string name="download_progress_detail">%1$s / %2$s</string>
+    <string name="downloads_progress_summary">%1$d%% · %2$s</string>
     <string name="download_progress_unknown_total">%1$s terunduh</string>
 
     <string name="subscriptions_empty_title">Belum ada langganan</string>
@@ -254,6 +282,12 @@
     <string name="settings_connections">Koneksi paralel</string>
     <string name="settings_connections_value">%1$d koneksi</string>
     <string name="settings_connections_note">Nilai awal 3. Naikkan hanya jika jaringan dan perangkat mendukung. Perangkat 4 GB RAM disarankan tetap di 3 sampai 4 koneksi.</string>
+    <string name="settings_connections_dialog_title">Koneksi paralel</string>
+    <string name="settings_more">Lainnya</string>
+    <string name="settings_player_title">Pemutar Video</string>
+    <string name="settings_tracks_title">Subtitle &amp; Audio</string>
+    <string name="settings_player_note">Subtitle dan audio mengikuti jalur di berkas video. Kecepatan, rasio layar, dan layar penuh diatur dari pemutar.</string>
+    <string name="settings_theme_dialog_title">Tema aplikasi</string>
     <string name="settings_notifications_title">Notifikasi</string>
     <string name="settings_notifications">Aktifkan notifikasi</string>
     <string name="settings_notifications_note">Satu notifikasi per anime saat ada episode baru; ketuk untuk membuka tautan episodenya.</string>
@@ -281,14 +315,14 @@
     <string name="more_settings_desc">Tema, folder, kualitas, dan preferensi</string>
     <string name="more_about_desc">Versi, teknologi, dan status pengembangan</string>
     <string name="more_roadmap_title">Status fitur</string>
-    <string name="more_roadmap_body">Fitur yang sudah aktif dipakai langsung; sisanya menyusul sesuai tahap.</string>
-    <string name="more_roadmap_download">Download manager · aktif</string>
-    <string name="more_roadmap_player">Pemutar video · aktif</string>
-    <string name="more_roadmap_backup">Cadangkan dan pulihkan data · aktif</string>
+    <string name="more_roadmap_body">Fitur yang sudah tersedia bisa langsung dicoba; sisanya menyusul sesuai tahap.</string>
+    <string name="more_roadmap_download">Download manager · tersedia</string>
+    <string name="more_roadmap_player">Pemutar video · tersedia</string>
+    <string name="more_roadmap_backup">Cadangkan dan pulihkan data · tersedia</string>
 
     <string name="about_tagline">Aplikasi Android native untuk mengunduh dan menonton anime.</string>
     <string name="about_status_title">Status pengembangan</string>
-    <string name="about_status_value">Tahap 3 — Download manager</string>
+    <string name="about_status_value">Tahap 5 selesai di kode — menunggu uji perangkat</string>
     <string name="about_version">Versi</string>
     <string name="about_version_value">%1$s (%2$d)</string>
     <string name="about_package">Package</string>
@@ -296,7 +330,7 @@
     <string name="about_build_debug">Debug</string>
     <string name="about_build_release">Release</string>
     <string name="about_stack">Teknologi</string>
-    <string name="about_stack_value">Kotlin, Jetpack Compose, Room, DataStore</string>
+    <string name="about_stack_value">Kotlin, Jetpack Compose, Room, DataStore, Media3, WorkManager</string>
     <string name="about_storage">Penyimpanan data</string>
     <string name="about_storage_value">Database dan preferensi disimpan di penyimpanan internal aplikasi.</string>
     <string name="about_log_path">Path log</string>

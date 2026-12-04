@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -292,6 +293,50 @@ fun StageRow(
             style = MaterialTheme.typography.labelSmall,
             color = statusColor
         )
+    }
+}
+
+/**
+ * Thumbnail pengganti poster untuk data lokal yang tidak menyimpan URL gambar
+ * (unduhan, riwayat, langganan). Warna diturunkan dari judul agar stabil.
+ */
+@Composable
+fun InitialThumb(
+    title: String,
+    modifier: Modifier = Modifier,
+    @DrawableRes iconRes: Int? = null
+) {
+    val palettes = listOf(
+        listOf(Color(0xFF32145E), Color(0xFF7C3AED)),
+        listOf(Color(0xFF4A103E), Color(0xFFDB2777)),
+        listOf(Color(0xFF102B4A), Color(0xFF5B6CFF)),
+        listOf(Color(0xFF3A2108), Color(0xFFD97706))
+    )
+    val palette = palettes[(title.hashCode() and Int.MAX_VALUE) % palettes.size]
+    Box(
+        modifier = modifier
+            .size(width = 58.dp, height = 74.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.linearGradient(palette)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = title.trim().firstOrNull()?.uppercase() ?: "K",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Black,
+            color = Color.White.copy(alpha = 0.9f)
+        )
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(14.dp),
+                tint = Color.White.copy(alpha = 0.75f)
+            )
+        }
     }
 }
 

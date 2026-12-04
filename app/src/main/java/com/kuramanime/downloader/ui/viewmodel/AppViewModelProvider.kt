@@ -20,7 +20,11 @@ import com.kuramanime.downloader.ui.screens.subscriptions.SubscriptionsViewModel
 object AppViewModelProvider {
     fun home(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
         initializer {
-            HomeViewModel(container.dashboardRepository, container.animeRepository)
+            HomeViewModel(
+                dashboardRepository = container.dashboardRepository,
+                animeRepository = container.animeRepository,
+                watchProgressRepository = container.watchProgressRepository
+            )
         }
     }
 

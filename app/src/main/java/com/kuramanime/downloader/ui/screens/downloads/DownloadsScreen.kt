@@ -1,24 +1,31 @@
 package com.kuramanime.downloader.ui.screens.downloads
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,8 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,6 +49,7 @@ import com.kuramanime.downloader.data.local.entity.DownloadEntity
 import com.kuramanime.downloader.data.local.model.DownloadStatus
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
+import com.kuramanime.downloader.ui.components.InitialThumb
 import com.kuramanime.downloader.ui.components.LoadingScreen
 import com.kuramanime.downloader.ui.components.labelRes
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
@@ -56,11 +67,6 @@ fun DownloadsScreen(container: AppContainer) {
     when {
         state.isLoading -> LoadingScreen()
         error != null -> ErrorScreen(message = error)
-        state.downloads.isEmpty() -> EmptyStateScreen(
-            iconRes = R.drawable.ic_download,
-            title = stringResource(R.string.downloads_empty_title),
-            body = stringResource(R.string.downloads_empty_body)
-        )
         else -> DownloadsContent(
             downloads = state.downloads,
             onPause = viewModel::pause,
@@ -84,28 +90,18 @@ private fun DownloadsContent(
     var tab by remember { mutableIntStateOf(0) }
     val active = downloads.filter { it.isActive() }
     val finished = downloads.filterNot { it.isActive() }
+    val runningCount = active.count { it.status != DownloadStatus.PENDING }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(
-            selectedTabIndex = tab,
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.primary
-        ) {
-            Tab(
-                selected = tab == 0,
-                onClick = { tab = 0 },
-                text = {
-                    Text(stringResource(R.string.downloads_tab_active, active.size))
-                }
-            )
-            Tab(
-                selected = tab == 1,
-                onClick = { tab = 1 },
-                text = {
-                    Text(stringResource(R.string.downloads_tab_finished, finished.size))
-                }
-            )
-        }
+        DownloadsTabs(
+            selectedTab = tab,
+            activeCount = runningCount,
+            finishedCount = finished.size,
+            onSelect = { tab = it }
+        )
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        )
 
         if (tab == 0) {
             ActiveList(
@@ -124,6 +120,61 @@ private fun DownloadsContent(
                 modifier = Modifier.weight(1f)
             )
         }
+    }
+}
+
+@Composable
+private fun DownloadsTabs(
+    selectedTab: Int,
+    activeCount: Int,
+    finishedCount: Int,
+    onSelect: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(28.dp)
+    ) {
+        DownloadTab(
+            text = stringResource(R.string.downloads_tab_active, activeCount),
+            selected = selectedTab == 0,
+            onClick = { onSelect(0) }
+        )
+        DownloadTab(
+            text = stringResource(R.string.downloads_tab_finished, finishedCount),
+            selected = selectedTab == 1,
+            onClick = { onSelect(1) }
+        )
+    }
+}
+
+@Composable
+private fun DownloadTab(text: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
+        Box(
+            modifier = Modifier
+                .width(30.dp)
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                )
+        )
     }
 }
 
@@ -148,7 +199,7 @@ private fun ActiveList(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (running.isNotEmpty()) {
@@ -197,7 +248,7 @@ private fun FinishedList(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(downloads, key = { it.id }) { download ->
@@ -214,8 +265,9 @@ private fun FinishedList(
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
     )
 }
 
@@ -228,16 +280,29 @@ private fun DownloadCard(
     onCancel: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    val total = download.totalBytes
+    val percent = if (total != null && total > 0L) {
+        (download.bytesDownloaded * 100L / total).coerceIn(0L, 100L).toInt()
+    } else {
+        null
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                PosterThumb(title = download.animeTitle)
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = download.animeTitle,
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -248,45 +313,64 @@ private fun DownloadCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (download.status == DownloadStatus.DOWNLOADING && percent != null) {
+                        Text(
+                            text = stringResource(
+                                R.string.downloads_progress_summary,
+                                percent,
+                                formatFileSize(download.bytesDownloaded)
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 when (download.status) {
-                    DownloadStatus.DOWNLOADING -> ActionButton(
+                    DownloadStatus.DOWNLOADING -> ActionCircle(
                         iconRes = R.drawable.ic_pause,
                         descriptionRes = R.string.download_action_pause,
                         onClick = onPause
                     )
-                    DownloadStatus.PAUSED -> ActionButton(
+                    DownloadStatus.PAUSED -> ActionCircle(
                         iconRes = R.drawable.ic_play,
                         descriptionRes = R.string.download_action_resume,
                         onClick = onResume
                     )
-                    DownloadStatus.FAILED -> ActionButton(
+                    DownloadStatus.FAILED -> ActionCircle(
                         iconRes = R.drawable.ic_refresh,
                         descriptionRes = R.string.action_retry,
                         onClick = onRetry
                     )
+                    DownloadStatus.COMPLETED -> Icon(
+                        painter = painterResource(R.drawable.ic_check_circle),
+                        contentDescription = null,
+                        modifier = Modifier.size(26.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                     else -> Unit
                 }
-                if (download.status == DownloadStatus.DOWNLOADING ||
-                    download.status == DownloadStatus.PAUSED ||
-                    download.status == DownloadStatus.PENDING
+                IconButton(
+                    onClick = onCancel ?: onRemove ?: {},
+                    enabled = onCancel != null || onRemove != null,
+                    modifier = Modifier.size(38.dp)
                 ) {
-                    ActionButton(
-                        iconRes = R.drawable.ic_delete,
-                        descriptionRes = R.string.download_action_cancel,
-                        onClick = onCancel
-                    )
-                } else {
-                    ActionButton(
-                        iconRes = R.drawable.ic_delete,
-                        descriptionRes = R.string.action_delete,
-                        onClick = onRemove
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = stringResource(
+                            if (onCancel != null) {
+                                R.string.download_action_cancel
+                            } else {
+                                R.string.action_delete
+                            }
+                        ),
+                        modifier = Modifier.size(19.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            val total = download.totalBytes
             if (download.status == DownloadStatus.DOWNLOADING ||
                 download.status == DownloadStatus.PAUSED
             ) {
@@ -295,7 +379,12 @@ private fun DownloadCard(
                         progress = {
                             (download.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f)
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(50)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                     Text(
                         text = stringResource(
@@ -307,7 +396,12 @@ private fun DownloadCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else if (download.status == DownloadStatus.DOWNLOADING) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(50))
+                    )
                     Text(
                         text = stringResource(
                             R.string.download_progress_unknown_total,
@@ -331,7 +425,12 @@ private fun DownloadCard(
 }
 
 @Composable
-private fun ActionButton(
+private fun PosterThumb(title: String) {
+    InitialThumb(title = title, iconRes = R.drawable.ic_download)
+}
+
+@Composable
+private fun ActionCircle(
     iconRes: Int,
     descriptionRes: Int,
     onClick: (() -> Unit)?
@@ -339,11 +438,18 @@ private fun ActionButton(
     if (onClick == null) {
         return
     }
-    IconButton(onClick = onClick) {
+    FilledIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(40.dp),
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = Color.White
+        )
+    ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = stringResource(descriptionRes),
-            tint = MaterialTheme.colorScheme.primary
+            modifier = Modifier.size(21.dp)
         )
     }
 }
@@ -354,11 +460,6 @@ private fun subtitleOf(download: DownloadEntity): String {
         formatEpisode(download.episode),
         download.quality ?: stringResource(R.string.episode_quality_unknown)
     )
-    val total = download.totalBytes
-    if (download.status == DownloadStatus.DOWNLOADING && total != null && total > 0L) {
-        val percent = (download.bytesDownloaded * 100L / total).coerceIn(0L, 100L)
-        parts += stringResource(R.string.download_percent, percent)
-    }
     parts += stringResource(download.status.labelRes())
     if (download.status == DownloadStatus.COMPLETED && download.totalBytes != null) {
         parts += formatFileSize(download.totalBytes)

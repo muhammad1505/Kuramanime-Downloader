@@ -48,7 +48,7 @@ sealed class KuramaDestination(
         R.drawable.ic_download
     )
     data object Player : KuramaDestination(
-        "player?url={url}&title={title}&quality={quality}&page={page}",
+        "player?url={url}&title={title}&quality={quality}&page={page}&ep={ep}",
         R.string.title_player,
         R.drawable.ic_play
     )

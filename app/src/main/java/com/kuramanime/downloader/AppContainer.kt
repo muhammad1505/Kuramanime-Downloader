@@ -17,6 +17,7 @@ import com.kuramanime.downloader.data.repository.DownloadRepository
 import com.kuramanime.downloader.data.repository.HistoryRepository
 import com.kuramanime.downloader.data.repository.SubscriptionChecker
 import com.kuramanime.downloader.data.repository.SubscriptionRepository
+import com.kuramanime.downloader.data.repository.WatchProgressRepository
 import com.kuramanime.downloader.downloader.DownloadEngine
 import com.kuramanime.downloader.downloader.SubscriptionNotifications
 
@@ -58,6 +59,7 @@ class AppContainer(context: Context) {
         logger = logger
     )
     val historyRepository = HistoryRepository(database.historyDao())
+    val watchProgressRepository = WatchProgressRepository(database.watchProgressDao())
     val dashboardRepository = DashboardRepository(
         subscriptionDao = database.subscriptionDao(),
         downloadDao = database.downloadDao(),

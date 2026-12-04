@@ -5,19 +5,21 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
@@ -45,8 +47,9 @@ import com.kuramanime.downloader.ui.theme.PurpleDeep
 import com.kuramanime.downloader.ui.theme.PurpleLight
 
 /**
- * Layar pembuka bergaya poster: logo brand, nama aplikasi, tagline, dan bilah
- * kemajuan. Ditampilkan singkat saat aplikasi dibuka.
+ * Layar pembuka bergaya poster: latar lukisan Kuramanime, logo brand, nama
+ * aplikasi, tagline, dan bilah kemajuan. Ditampilkan singkat saat aplikasi
+ * dibuka; bukan pengganti SplashScreen API Android.
  */
 @Composable
 fun SplashScreen() {
@@ -59,37 +62,68 @@ fun SplashScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Midnight, PurpleDeep.copy(alpha = 0.55f), Midnight)
-                )
-            ),
-        contentAlignment = Alignment.Center
+            .background(Midnight)
     ) {
+        Image(
+            painter = painterResource(R.drawable.splash_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0xB308040F),
+                        0.35f to Color(0x5508040F),
+                        0.68f to Color(0x6608040F),
+                        1f to Color(0xF508040F)
+                    )
+                )
+        )
+
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 32.dp),
+                .fillMaxSize()
+                .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.Center
         ) {
-            Image(
-                painter = painterResource(R.drawable.brand_logo),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(132.dp)
-                    .graphicsLayer {
-                        shadowElevation = 28.dp.toPx()
-                        shape = RoundedCornerShape(28.dp)
-                        clip = false
-                    }
-                    .clip(RoundedCornerShape(28.dp))
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(164.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    PurpleBright.copy(alpha = 0.34f),
+                                    Color.Transparent
+                                )
+                            ),
+                            CircleShape
+                        )
+                )
+                Image(
+                    painter = painterResource(R.drawable.brand_logo),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(126.dp)
+                        .clip(RoundedCornerShape(30.dp))
+                        .border(
+                            width = 1.5.dp,
+                            color = PurpleBright.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(30.dp)
+                        )
+                )
+            }
+
+            Spacer(Modifier.height(22.dp))
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = stringResource(R.string.app_brand_name),
-                    style = MaterialTheme.typography.displaySmall,
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
                     color = Color.White
@@ -99,50 +133,77 @@ fun SplashScreen() {
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
-                    letterSpacing = 2.sp,
+                    letterSpacing = 1.6.sp,
                     color = PurpleBright
                 )
             }
 
+            Spacer(Modifier.height(12.dp))
             Ornament()
+            Spacer(Modifier.height(12.dp))
 
             Text(
                 text = stringResource(R.string.splash_tagline),
                 style = MaterialTheme.typography.bodyMedium,
                 fontStyle = FontStyle.Italic,
                 textAlign = TextAlign.Center,
-                color = PurpleLight
+                color = PurpleLight,
+                lineHeight = 22.sp
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LinearProgressIndicator(
-                    progress = { progress.value },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(6.dp)),
-                    color = PurpleBright,
-                    trackColor = Color.White.copy(alpha = 0.12f)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(
-                        R.string.splash_progress,
-                        (progress.value * 100).toInt()
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White
-                )
-            }
+            Spacer(Modifier.height(24.dp))
 
-            Spacer(Modifier.height(8.dp))
+            ProgressBar(progress = progress.value)
 
-            Text(
-                text = stringResource(R.string.splash_version),
-                style = MaterialTheme.typography.labelSmall,
-                color = PurpleLight.copy(alpha = 0.7f)
-            )
+            Spacer(Modifier.height(22.dp))
+            Ornament()
         }
+
+        Text(
+            text = stringResource(R.string.splash_version),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 26.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = PurpleLight.copy(alpha = 0.55f)
+        )
+    }
+}
+
+@Composable
+private fun ProgressBar(progress: Float) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF0C0618))
+            .border(1.dp, PurpleBright.copy(alpha = 0.7f), RoundedCornerShape(50))
+            .padding(3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .clip(RoundedCornerShape(50))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(PurpleDeep, PurpleBright, PurpleLight)
+                    )
+                )
+        )
+        Text(
+            text = stringResource(
+                R.string.splash_progress,
+                (progress.coerceIn(0f, 1f) * 100).toInt()
+            ),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 12.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color.White
+        )
     }
 }
 
@@ -155,8 +216,7 @@ private fun Ornament() {
         GradientLine(reverse = false)
         Box(
             modifier = Modifier
-                .size(10.dp)
-                .graphicsLayer { rotationZ = 45f }
+                .size(9.dp)
                 .background(
                     Brush.linearGradient(listOf(PurpleLight, HeroGradientEnd)),
                     RoundedCornerShape(2.dp)
@@ -175,7 +235,7 @@ private fun GradientLine(reverse: Boolean) {
     }
     Box(
         modifier = Modifier
-            .width(72.dp)
+            .width(68.dp)
             .height(2.dp)
             .background(Brush.horizontalGradient(colors))
     )

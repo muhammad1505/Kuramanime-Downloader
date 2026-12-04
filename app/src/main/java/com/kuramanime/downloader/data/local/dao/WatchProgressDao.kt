@@ -17,4 +17,7 @@ interface WatchProgressDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(progress: WatchProgressEntity): Long
+
+    @Query("DELETE FROM watch_progress WHERE videoUri = :videoUri")
+    suspend fun deleteByUri(videoUri: String)
 }

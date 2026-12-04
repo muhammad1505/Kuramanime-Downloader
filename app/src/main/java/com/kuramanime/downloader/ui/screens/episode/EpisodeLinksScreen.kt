@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +43,7 @@ import com.kuramanime.downloader.data.remote.EpisodeLoadStage
 import com.kuramanime.downloader.data.remote.EpisodeMirror
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
+import com.kuramanime.downloader.ui.components.InitialThumb
 import com.kuramanime.downloader.ui.components.StageNote
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 import java.net.URI
@@ -82,6 +85,8 @@ fun EpisodeLinksScreen(
             onAction = viewModel::load
         )
         else -> MirrorList(
+            animeTitle = animeTitle,
+            episodeNumber = episodeNumber,
             mirrors = state.mirrors,
             canPlay = container.mediaResolver::canPlay,
             onPlay = onPlay,
@@ -146,6 +151,8 @@ private fun stageText(stage: EpisodeLoadStage): String = when (stage) {
 
 @Composable
 private fun MirrorList(
+    animeTitle: String,
+    episodeNumber: Int,
     mirrors: List<EpisodeMirror>,
     canPlay: (String) -> Boolean,
     onPlay: (EpisodeMirror) -> Unit,
@@ -159,6 +166,14 @@ private fun MirrorList(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        item {
+            EpisodeHeader(
+                animeTitle = animeTitle,
+                episodeNumber = episodeNumber,
+                linkCount = mirrors.size
+            )
+        }
+
         groups.forEach { (quality, groupMirrors) ->
             item {
                 Text(
@@ -184,6 +199,56 @@ private fun MirrorList(
                 text = stringResource(R.string.episode_links_note),
                 modifier = Modifier.padding(top = 8.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun EpisodeHeader(
+    animeTitle: String,
+    episodeNumber: Int,
+    linkCount: Int
+) {
+    val fallbackTitle = stringResource(R.string.title_episode_links)
+    val episodeText = if (episodeNumber > 0) {
+        stringResource(R.string.anime_detail_episode_label, episodeNumber)
+    } else {
+        null
+    }
+    val detail = listOfNotNull(
+        episodeText,
+        stringResource(R.string.episode_links_count, linkCount)
+    ).joinToString(" · ")
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            InitialThumb(
+                title = animeTitle.ifBlank { fallbackTitle },
+                iconRes = R.drawable.ic_play
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = animeTitle.ifBlank { fallbackTitle },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }
