@@ -334,7 +334,7 @@
     <string name="about_storage">Penyimpanan data</string>
     <string name="about_storage_value">Database dan preferensi disimpan di penyimpanan internal aplikasi.</string>
     <string name="about_log_path">Path log</string>
-    <string name="about_note">Pencarian, daftar episode, tautan mirror, unduhan, pemutar video, dan pantau langganan sudah aktif. Cadangan dan pemulihan langganan serta preferensi tersedia di menu Lainnya.</string>
+    <string name="about_note">Pencarian, daftar episode, tautan mirror, unduhan, pemutar video, dan pantau langganan sudah tersedia di kode. Cadangan dan pemulihan langganan serta preferensi tersedia di menu Lainnya.</string>
 
     <string name="notification_channel_downloads">Unduhan</string>
     <string name="notification_channel_downloads_desc">Progres unduhan anime yang sedang berjalan.</string>
