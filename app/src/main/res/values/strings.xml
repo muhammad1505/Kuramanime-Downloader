@@ -3,6 +3,9 @@
     <string name="app_name">Kuramanime Downloader</string>
     <string name="app_brand_name">Kuramanime</string>
     <string name="app_brand_subtitle">Downloader</string>
+    <string name="splash_tagline">Unduh anime favoritmu dengan mudah &amp; cepat</string>
+    <string name="splash_progress">%1$d%%</string>
+    <string name="splash_version">Versi pratinjau</string>
     <string name="app_tagline">Unduh, tonton, dan kelola anime</string>
 
     <string name="nav_home">Beranda</string>

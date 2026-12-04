@@ -6,18 +6,27 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.Crossfade
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kuramanime.downloader.data.preferences.AppSettings
 import com.kuramanime.downloader.data.preferences.resolveDark
 import com.kuramanime.downloader.ui.KuramaApp
+import com.kuramanime.downloader.ui.SplashScreen
 import com.kuramanime.downloader.ui.theme.KuramaTheme
+import kotlinx.coroutines.delay
+
+private const val SPLASH_DURATION_MS = 1_100L
 
 class MainActivity : ComponentActivity() {
     private val notificationPermission =
@@ -42,8 +51,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            var showSplash by rememberSaveable { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                delay(SPLASH_DURATION_MS)
+                showSplash = false
+            }
+
             KuramaTheme(darkTheme = darkTheme) {
-                KuramaApp(container = container)
+                Crossfade(targetState = showSplash) { splash ->
+                    if (splash) {
+                        SplashScreen()
+                    } else {
+                        KuramaApp(container = container)
+                    }
+                }
             }
         }
     }
