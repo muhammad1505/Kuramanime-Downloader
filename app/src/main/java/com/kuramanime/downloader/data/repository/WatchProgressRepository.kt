@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
- * Menyimpan posisi tontonan terakhir untuk kartu "Lanjut Ditonton".
+ * Menyimpan posisi tontonan terakhir per halaman episode.
  *
  * Entri hanya dibuat untuk halaman episode yang bisa dibuka kembali. Posisi
  * yang terlalu dekat dengan awal atau akhir video tidak disimpan, mengikuti

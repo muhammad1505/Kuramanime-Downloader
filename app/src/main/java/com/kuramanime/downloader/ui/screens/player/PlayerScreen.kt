@@ -179,9 +179,8 @@ private data class TrackOption(
  * scrubber tipis, panel subtitle/audio/setelan, gestur kecerahan-volume-seek,
  * timer tidur, tangkapan layar, dan Picture-in-Picture.
  *
- * Posisi tontonan disimpan ke [PlaybackPositionStore] untuk melanjutkan
- * pemutaran dan ke [WatchProgressRepository] untuk kartu "Lanjut Ditonton"
- * di Beranda.
+ * Posisi tontonan disimpan ke [PlaybackPositionStore] dan
+ * [WatchProgressRepository] agar episode yang sama bisa dilanjutkan.
  */
 @Composable
 fun PlayerScreen(
