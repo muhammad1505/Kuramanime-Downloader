@@ -53,7 +53,7 @@ private data class FolderState(
 class MediaViewModel(
     private val downloads: DownloadRepository,
     watchProgress: WatchProgressRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     private val storage: DownloadStorage,
     private val logger: FileLogger
 ) : ViewModel() {
