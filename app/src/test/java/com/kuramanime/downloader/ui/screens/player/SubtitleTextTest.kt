@@ -24,7 +24,8 @@ class SubtitleTextTest {
         assertEquals("Halo, dunia!", cues[0].text)
         assertEquals(1_500L, cues[0].startMs)
         assertEquals("Baris kedua", activeSubtitleCue(cues, 4_200L, 0L)?.text)
-        assertEquals("Halo, dunia!", activeSubtitleCue(cues, 4_200L, -2_800L)?.text)
+        // Offset positif memajukan subtitle: pada detik 1 cue 1,5 dtk tampil.
+        assertEquals("Halo, dunia!", activeSubtitleCue(cues, 1_000L, 1_000L)?.text)
         assertNull(activeSubtitleCue(cues, 10_000L, 0L))
     }
 
