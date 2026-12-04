@@ -45,7 +45,7 @@ Build release memakai R8 + resource shrinking (`app/build.gradle.kts`). Debug me
 
 Dependency yang sudah ada: Core KTX, Lifecycle, Activity Compose, Compose (foundation/ui/material3), Navigation Compose, Room (runtime/ktx/compiler via KSP), DataStore Preferences, OkHttp 4.12.0, Jsoup 1.18.3, Coil 2.7.0 (`coil-compose`), JUnit + coroutines-test.
 
-Catatan saat ini: belum ada WorkManager dan belum ada Media3. Jangan menulis kode yang mengasumsikan dependency tersebut sudah terpasang tanpa menambahkannya lebih dulu di `libs.versions.toml` + `app/build.gradle.kts`.
+Catatan dependensi: WorkManager 2.12.0 (pengecekan langganan) dan Media3 1.11.1 (pemutar) sudah terpasang. Jangan menambah pustaka baru tanpa memperbarui `libs.versions.toml` + `app/build.gradle.kts`.
 
 ---
 
@@ -110,7 +110,8 @@ Sebelum mengubah kode:
 
 - Tema utama dark cinematic dengan aksen ungu (`ui/theme/Theme.kt`). Tema terang sudah tersedia.
 - Poster memakai Coil (`ui/components/Poster.kt`) dengan User-Agent situs; sediakan latar gradien agar tetap rapi bila gambar gagal dimuat.
-- Navigasi memakai `KuramaDestination` dan bottom bar 5 menu sesuai desain: Beranda, Unduhan, Riwayat, Langganan, Pengaturan. Pencarian dibuka dari ikon di app bar Beranda; menu Lainnya dibuka dari Pengaturan.
+- Navigasi memakai `KuramaDestination` dan bottom bar 5 menu sesuai desain: Beranda, Unduhan, Riwayat, Langganan, Pengaturan. Pencarian dibuka dari ikon di app bar Beranda; menu Lainnya dibuka dari Pengaturan. Layar turunan menandai tab asalnya (Pencarian/detail/pemutar → Beranda; Lainnya/antrean gagal/statistik/log/tentang → Pengaturan) agar bottom bar tidak kehilangan pilihan.
+- Splash singkat di `ui/SplashScreen.kt` (logo, wordmark, tagline, bilah kemajuan) tampil ±1,1 detik dari `MainActivity` sebelum `KuramaApp`; tidak memakai pustaka splash tambahan.
 - Layar yang sudah ada: Home, Search, AnimeDetail, EpisodeLinks, Downloads, Subscriptions, More, History, FailedQueue, Stats, Logs, Settings, About.
 - Layar yang direncanakan: Pemutar video, Backup & restore.
 - Setiap layar wajib punya keadaan: loading, data tersedia, kosong, error, dan retry bila memungkinkan.
@@ -154,7 +155,7 @@ Aturan:
 
 ## 8. Pemutar video (Tahap 4)
 
-`ui/screens/player/PlayerScreen.kt` memakai Media3 ExoPlayer + `PlayerView` (`media3-exoplayer` dan `media3-ui` 1.11.1). Sumbernya tautan mirror episode yang sama dengan unduhan, dikirim dengan `Referer` dan User-Agent situs. Sudah ada: autoplay, kontrol bawaan (play/pause/seek), kecepatan 0,5×–2×, layar tetap menyala, jeda saat aplikasi tidak terlihat, pesan gagal berbahasa Indonesia dengan tombol coba ulang, serta resume posisi tontonan per episode (`PlaybackPositionStore`, DataStore `playback`, posisi disimpan tiap 5 detik dan saat layar ditinggalkan; episode yang hampir selesai mulai dari awal). Belum ada: playlist episode, subtitle/audio track, gesture, dan PiP. Player wajib dilepas saat layar ditinggalkan; jangan membundel codec besar.
+`ui/screens/player/PlayerScreen.kt` memakai Media3 ExoPlayer + `PlayerView` (`media3-exoplayer` dan `media3-ui` 1.11.1). Sumbernya tautan mirror episode yang sama dengan unduhan, tetapi lebih dulu diubah menjadi berkas media langsung oleh `data/remote/MediaResolver.kt` (port alur `kurama-dl.py`: kDrive/kTurbo lewat API Kuramadrive, pixeldrain, Google Drive, MediaFire, Dropbox), lalu dikirim dengan `Referer`, User-Agent situs, dan header tambahan dari resolver. Sudah ada: autoplay, kontrol bawaan (play/pause/seek), kecepatan 0,5×–2×, layar tetap menyala, jeda saat aplikasi tidak terlihat, pesan gagal berbahasa Indonesia dengan tombol coba ulang, serta resume posisi tontonan per episode (`PlaybackPositionStore`, DataStore `playback`, posisi disimpan tiap 5 detik dan saat layar ditinggalkan; episode yang hampir selesai mulai dari awal). Belum ada: playlist episode, subtitle/audio track, gesture, dan PiP. Player wajib dilepas saat layar ditinggalkan; jangan membundel codec besar.
 
 ## 9. Database dan penyimpanan
 
