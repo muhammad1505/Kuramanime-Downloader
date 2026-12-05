@@ -31,7 +31,9 @@ data class MediaUiState(
     val error: String? = null,
     /** Folder akses penyimpanan yang dipilih pengguna, bila ada. */
     val folderUri: String? = null,
-    val folderLabel: String? = null,
+    /** Lokasi aktif yang dipindai; default `Download/Kuramanime` bila belum dipilih. */
+    val folderLabel: String = "",
+    val hasCustomFolder: Boolean = false,
     /** Berkas video yang terbaca langsung dari folder pilihan pengguna. */
     val folderVideos: List<DownloadStorage.StorageVideo> = emptyList(),
     val folderScanning: Boolean = false,
@@ -73,7 +75,8 @@ class MediaViewModel(
             videos = completed,
             totalBytes = completed.sumOf { it.totalBytes ?: 0L },
             folderUri = settings.downloadFolderUri,
-            folderLabel = storage.folderLabel(settings.downloadFolderUri),
+            folderLabel = storage.storageLocation(settings.downloadFolderUri),
+            hasCustomFolder = settings.downloadFolderUri != null,
             // Berkas yang sudah punya catatan unduhan tidak ditampilkan dua kali.
             folderVideos = folder.videos.filterNot { video ->
                 recordedNames.any { it.equals(video.name, ignoreCase = true) }
@@ -143,22 +146,20 @@ class MediaViewModel(
     fun removeRecord(id: Long) = downloads.remove(id)
 
     private suspend fun scanFolder(folderUri: String?) {
-        if (folderUri.isNullOrBlank()) {
-            folderState.value = FolderState()
-            return
-        }
         folderState.update { it.copy(scanning = true, error = null) }
+        // Lokasi default selalu dipindai walau pengguna belum pernah memilih
+        // folder, jadi berkas unduhan langsung muncul tanpa langkah tambahan.
         val videos = withContext(Dispatchers.IO) {
-            runCatching { storage.listVideoFiles(folderUri) }
+            runCatching { storage.scanVideos(folderUri) }
         }
         videos.onSuccess { list ->
-            logger.info(TAG, "Folder penyimpanan: ${list.size} berkas video terbaca.")
+            logger.info(TAG, "Lokasi penyimpanan: ${list.size} berkas video terbaca.")
             folderState.value = FolderState(scanning = false, videos = list)
         }.onFailure { error ->
             logger.error(TAG, "Gagal memindai folder penyimpanan.", error)
             folderState.value = FolderState(
                 scanning = false,
-                error = "Folder penyimpanan tidak bisa dibaca. Pilih ulang foldernya."
+                error = "Lokasi penyimpanan tidak bisa dibaca. Periksa izin folder."
             )
         }
     }

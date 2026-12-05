@@ -218,6 +218,70 @@ class DownloadStorage(
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Semua berkas video dari lokasi unduhan yang dikenal, menggabungkan folder
+     * pilihan pengguna, folder yang izinnya masih tersimpan, MediaStore, folder
+     * publik, dan folder aplikasi.
+     *
+     * Menu Media tidak boleh memaksa pengguna memilih folder ulang hanya untuk
+     * melihat berkas: unduhan default (`Download/Kuramanime`) sudah diketahui
+     * aplikasi, jadi lokasi itu selalu dipindai. Hasil digabung dan dideduplikasi
+     * per nama berkas supaya berkas yang sama tidak muncul dua kali.
+     */
+    fun scanVideos(folderUri: String?): List<StorageVideo> {
+        val merged = LinkedHashMap<String, StorageVideo>()
+
+        fun absorb(videos: List<StorageVideo>) {
+            videos.forEach { video ->
+                merged.putIfAbsent(video.name.lowercase(), video)
+            }
+        }
+
+        val trees = buildList {
+            folderUri?.takeIf { it.startsWith("content://") }?.let { add(it) }
+            persistedTrees().forEach { add(it.toString()) }
+        }.distinct()
+        trees.forEach { tree ->
+            absorb(
+                runCatching { listVideoFiles(tree) }
+                    .onFailure { logger?.error(TAG, "Gagal memindai folder $tree.", it) }
+                    .getOrDefault(emptyList())
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            absorb(
+                runCatching { scanMediaStoreVideos() }
+                    .onFailure { logger?.error(TAG, "Gagal memindai MediaStore.", it) }
+                    .getOrDefault(emptyList())
+            )
+        }
+
+        absorb(scanPublicVideos())
+
+        val appDirectory = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        if (appDirectory != null) {
+            absorb(scanDirectoryVideos(appDirectory, maxDepth = 2))
+        }
+
+        logger?.info(TAG, "Pemindaian lokasi penyimpanan: ${merged.size} berkas video.")
+        return merged.values.sortedWith(
+            compareBy<StorageVideo> { it.name.lowercase() }.thenBy { it.name }
+        )
+    }
+
+    /**
+     * Lokasi aktif yang dipakai untuk menampilkan dan memindai berkas. Selalu ada
+     * nilai karena unduhan default `Download/Kuramanime` tidak perlu dipilih dulu.
+     */
+    fun storageLocation(folderUri: String?): String {
+        val custom = folderUri?.takeIf { it.startsWith("content://") }
+        if (custom != null) {
+            folderLabel(custom)?.let { return it }
+        }
+        return DEFAULT_DISPLAY_PATH
+    }
+
     /** Folder yang masih diizinkan sistem untuk dibaca aplikasi ini. */
     fun persistedTrees(): List<Uri> = runCatching {
         context.contentResolver.persistedUriPermissions
@@ -366,6 +430,75 @@ class DownloadStorage(
         directories.forEach { id ->
             runCatching { collectVideoFiles(tree, id, depth - 1, output) }
         }
+    }
+
+    /**
+     * Berkas video yang sudah selesai di folder unduhan aplikasi menurut MediaStore.
+     * Koleksi `Files` dipakai, bukan `Downloads`, karena `.mkv` diindeks sebagai
+     * video sehingga tidak muncul di koleksi Downloads.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun scanMediaStoreVideos(): List<StorageVideo> {
+        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.MIME_TYPE
+        )
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+        val videos = mutableListOf<StorageVideo>()
+        context.contentResolver.query(
+            collection,
+            projection,
+            selection,
+            arrayOf("$DEFAULT_DISPLAY_PATH/%"),
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(1).orEmpty()
+                if (name.isBlank()) {
+                    continue
+                }
+                val mime = cursor.getString(3).orEmpty()
+                if (!mime.startsWith("video/") && !isVideoName(name)) {
+                    continue
+                }
+                val size = if (cursor.isNull(2)) 0L else cursor.getLong(2)
+                videos += StorageVideo(
+                    uri = ContentUris.withAppendedId(collection, cursor.getLong(0)).toString(),
+                    name = name,
+                    sizeBytes = size
+                )
+            }
+        }
+        return videos
+    }
+
+    /** Berkas video di `Download/Kuramanime` lewat jalur file langsung. */
+    private fun scanPublicVideos(): List<StorageVideo> =
+        runCatching { scanDirectoryVideos(publicDirectory(), maxDepth = 2) }
+            .onFailure { logger?.warn(TAG, "Folder publik tidak bisa dipindai: ${it.message}") }
+            .getOrDefault(emptyList())
+
+    private fun scanDirectoryVideos(directory: File, maxDepth: Int): List<StorageVideo> {
+        if (!directory.isDirectory) {
+            return emptyList()
+        }
+        val videos = mutableListOf<StorageVideo>()
+        directory.listFiles().orEmpty().forEach { entry ->
+            when {
+                entry.isDirectory && maxDepth > 0 ->
+                    videos += scanDirectoryVideos(entry, maxDepth - 1)
+
+                entry.isFile && isVideoName(entry.name) -> videos += StorageVideo(
+                    uri = Uri.fromFile(entry).toString(),
+                    name = entry.name,
+                    sizeBytes = entry.length()
+                )
+            }
+        }
+        return videos
     }
 
     private fun isVideoName(name: String): Boolean {

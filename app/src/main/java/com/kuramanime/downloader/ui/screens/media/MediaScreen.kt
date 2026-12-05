@@ -191,7 +191,7 @@ private fun MediaContent(
                 folderLabel = state.folderLabel,
                 scanning = state.folderScanning,
                 fileCount = state.folderVideos.size,
-                hasFolder = state.folderUri != null,
+                hasCustomFolder = state.hasCustomFolder,
                 error = state.folderError ?: if (folderPickFailed) {
                     stringResource(R.string.media_storage_permission_failed)
                 } else {
@@ -292,10 +292,10 @@ private fun MediaContent(
 
 @Composable
 private fun StorageAccessCard(
-    folderLabel: String?,
+    folderLabel: String,
     scanning: Boolean,
     fileCount: Int,
-    hasFolder: Boolean,
+    hasCustomFolder: Boolean,
     error: String?,
     onPickFolder: () -> Unit,
     onRescan: () -> Unit
@@ -325,7 +325,7 @@ private fun StorageAccessCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = folderLabel ?: stringResource(R.string.media_storage_none),
+                        text = folderLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -334,21 +334,24 @@ private fun StorageAccessCard(
                 }
             }
             Text(
-                text = if (hasFolder) {
-                    when {
-                        scanning -> stringResource(R.string.media_storage_scanning)
-                        fileCount > 0 -> stringResource(
-                            R.string.media_storage_count,
-                            fileCount
-                        )
-                        else -> stringResource(R.string.media_storage_empty)
-                    }
-                } else {
-                    stringResource(R.string.media_storage_note)
+                text = when {
+                    scanning -> stringResource(R.string.media_storage_scanning)
+                    fileCount > 0 -> stringResource(
+                        R.string.media_storage_count,
+                        fileCount
+                    )
+                    else -> stringResource(R.string.media_storage_empty)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (!hasCustomFolder) {
+                Text(
+                    text = stringResource(R.string.media_storage_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (error != null) {
                 Text(
                     text = error,
@@ -358,20 +361,10 @@ private fun StorageAccessCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onPickFolder) {
-                    Text(
-                        stringResource(
-                            if (hasFolder) {
-                                R.string.media_storage_change
-                            } else {
-                                R.string.media_storage_pick
-                            }
-                        )
-                    )
+                    Text(stringResource(R.string.media_storage_change))
                 }
-                if (hasFolder) {
-                    TextButton(onClick = onRescan, enabled = !scanning) {
-                        Text(stringResource(R.string.media_storage_rescan))
-                    }
+                TextButton(onClick = onRescan, enabled = !scanning) {
+                    Text(stringResource(R.string.media_storage_rescan))
                 }
             }
         }
