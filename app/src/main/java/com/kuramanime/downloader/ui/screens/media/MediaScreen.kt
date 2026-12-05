@@ -68,7 +68,7 @@ import com.kuramanime.downloader.util.formatFileSize
 fun MediaScreen(
     container: AppContainer,
     onPlayDownload: (DownloadEntity, String) -> Unit,
-    onPlayFile: (String, String, Long) -> Unit,
+    onPlayFile: (String, String, String?, Long) -> Unit,
     onContinueWatching: (WatchProgressEntity) -> Unit
 ) {
     val viewModel: MediaViewModel = viewModel(factory = AppViewModelProvider.media(container))
@@ -101,6 +101,9 @@ fun MediaScreen(
     }
 
     LaunchedEffect(Unit) {
+        // Pindai ulang setiap kali layar dibuka agar berkas baru atau berkas yang
+        // sudah dihapus tidak tertinggal di daftar lama.
+        viewModel.rescanFolder()
         val granted = ContextCompat.checkSelfPermission(context, readPermission) ==
             PackageManager.PERMISSION_GRANTED
         if (!granted) {
@@ -145,6 +148,7 @@ fun MediaScreen(
             },
             onPlayFile = onPlayFile,
             onDelete = viewModel::deleteVideo,
+            onDeleteFolderVideo = viewModel::deleteFolderVideo,
             onContinueWatching = onContinueWatching
         )
     }
@@ -199,11 +203,13 @@ fun MediaScreen(
 private fun MediaContent(
     state: MediaUiState,
     onPlay: (DownloadEntity) -> Unit,
-    onPlayFile: (String, String, Long) -> Unit,
+    onPlayFile: (String, String, String?, Long) -> Unit,
     onDelete: (Long) -> Unit,
+    onDeleteFolderVideo: (MediaFolderVideo) -> Unit,
     onContinueWatching: (WatchProgressEntity) -> Unit
 ) {
     var pendingDelete by remember { mutableStateOf<DownloadEntity?>(null) }
+    var pendingFolderDelete by remember { mutableStateOf<MediaFolderVideo?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -211,7 +217,7 @@ private fun MediaContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            MediaSummary(videoCount = state.videos.size, totalBytes = state.totalBytes)
+            MediaSummary(videoCount = state.videoCount, totalBytes = state.totalBytes)
         }
 
         if (state.continueWatching.isNotEmpty()) {
@@ -259,15 +265,44 @@ private fun MediaContent(
             }
             items(state.folderVideos, key = { "folder-${it.uri}" }) { video ->
                 VideoRow(
-                    title = video.name,
-                    subtitle = stringResource(R.string.media_folder_video),
+                    title = video.title,
+                    subtitle = video.folderName?.let {
+                        stringResource(R.string.media_folder_name, it)
+                    } ?: stringResource(R.string.media_folder_video),
                     detail = formatFileSize(video.sizeBytes),
-                    posterUrl = null,
-                    onPlay = { onPlayFile(video.uri, video.name, video.sizeBytes) },
-                    onDelete = null
+                    posterUrl = video.posterUrl,
+                    onPlay = {
+                        onPlayFile(video.uri, video.title, video.posterUrl, video.sizeBytes)
+                    },
+                    onDelete = { pendingFolderDelete = video }
                 )
             }
         }
+    }
+
+    pendingFolderDelete?.let { video ->
+        AlertDialog(
+            onDismissRequest = { pendingFolderDelete = null },
+            title = { Text(stringResource(R.string.media_delete_title)) },
+            text = {
+                Text(stringResource(R.string.media_delete_file_body, video.title))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteFolderVideo(video)
+                        pendingFolderDelete = null
+                    }
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingFolderDelete = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     pendingDelete?.let { download ->

@@ -22,16 +22,31 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Berkas video hasil pindai folder, lengkap dengan judul dan sampulnya. */
+data class MediaFolderVideo(
+    val uri: String,
+    val name: String,
+    val sizeBytes: Long,
+    /** Nama folder judul anime tempat berkas disimpan, bila ada. */
+    val folderName: String?,
+    val posterUrl: String?
+) {
+    /** Judul yang ditampilkan: nama folder judul, atau nama berkas lama. */
+    val title: String
+        get() = folderName ?: name.substringBeforeLast('.')
+}
+
 data class MediaUiState(
     val isLoading: Boolean = true,
     val continueWatching: List<WatchProgressEntity> = emptyList(),
     val videos: List<DownloadEntity> = emptyList(),
+    val videoCount: Int = 0,
     val totalBytes: Long = 0L,
     val error: String? = null,
     /** Folder akses penyimpanan yang dipilih pengguna, bila ada. */
     val folderUri: String? = null,
     /** Berkas video yang terbaca langsung dari lokasi penyimpanan. */
-    val folderVideos: List<DownloadStorage.StorageVideo> = emptyList()
+    val folderVideos: List<MediaFolderVideo> = emptyList()
 )
 
 /**
@@ -56,16 +71,37 @@ class MediaViewModel(
     ) { list, progress, settings, folder ->
         val completed = list.filter { it.status == DownloadStatus.COMPLETED }
         val recordedNames = completed.mapNotNull { it.fileName }.toSet()
+        // Sampul diambil dari catatan unduhan judul yang sama supaya berkas
+        // hasil pindai folder tidak tampil sebagai kotak kosong.
+        val posterByTitle = completed
+            .mapNotNull { download ->
+                val poster = download.posterUrl?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                normalizeTitle(download.animeTitle) to poster
+            }
+            .toMap()
+        // Berkas yang sudah punya catatan unduhan tidak ditampilkan dua kali.
+        val scanned = folder
+            .filterNot { video ->
+                recordedNames.any { it.equals(video.name, ignoreCase = true) }
+            }
+            .map { video ->
+                MediaFolderVideo(
+                    uri = video.uri,
+                    name = video.name,
+                    sizeBytes = video.sizeBytes,
+                    folderName = video.folderName,
+                    posterUrl = video.folderName?.let { posterByTitle[normalizeTitle(it)] }
+                )
+            }
         MediaUiState(
             isLoading = false,
             continueWatching = progress.take(MAX_CONTINUE_ITEMS),
             videos = completed,
-            totalBytes = completed.sumOf { it.totalBytes ?: 0L },
+            videoCount = completed.size + scanned.size,
+            totalBytes = completed.sumOf { it.totalBytes ?: 0L } +
+                scanned.sumOf { it.sizeBytes },
             folderUri = settings.downloadFolderUri,
-            // Berkas yang sudah punya catatan unduhan tidak ditampilkan dua kali.
-            folderVideos = folder.filterNot { video ->
-                recordedNames.any { it.equals(video.name, ignoreCase = true) }
-            }
+            folderVideos = scanned
         )
     }
         .catch { error ->
@@ -124,9 +160,40 @@ class MediaViewModel(
         }
     }
 
-    fun deleteVideo(id: Long) = downloads.deleteWithFile(id)
+    /**
+     * Hapus berkas unduhan beserta catatannya, lalu pindai ulang folder agar
+     * berkas tidak muncul lagi dari hasil pemindaian lama.
+     */
+    fun deleteVideo(id: Long) {
+        viewModelScope.launch {
+            runCatching { downloads.deleteWithFile(id) }
+                .onFailure { logger.error(TAG, "Gagal menghapus berkas unduhan.", it) }
+            scanFolder(uiState.value.folderUri)
+        }
+    }
 
-    fun removeRecord(id: Long) = downloads.remove(id)
+    /** Hapus berkas yang hanya ditemukan lewat pemindaian folder. */
+    fun deleteFolderVideo(video: MediaFolderVideo) {
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                storage.deleteFileByUri(video.uri)
+            }
+            if (deleted) {
+                logger.info(TAG, "Berkas folder dihapus: ${video.name}")
+            } else {
+                logger.warn(TAG, "Berkas folder gagal dihapus: ${video.name}")
+            }
+            scanFolder(uiState.value.folderUri)
+        }
+    }
+
+    fun removeRecord(id: Long) {
+        viewModelScope.launch {
+            runCatching { downloads.remove(id) }
+                .onFailure { logger.error(TAG, "Gagal menghapus catatan unduhan.", it) }
+            scanFolder(uiState.value.folderUri)
+        }
+    }
 
     private suspend fun scanFolder(folderUri: String?) {
         // Lokasi default selalu dipindai walau pengguna belum pernah memilih
@@ -141,6 +208,9 @@ class MediaViewModel(
             logger.error(TAG, "Gagal memindai folder penyimpanan.", error)
         }
     }
+
+    private fun normalizeTitle(value: String): String =
+        value.lowercase().filter { it.isLetterOrDigit() }
 
     private companion object {
         const val TAG = "Media"

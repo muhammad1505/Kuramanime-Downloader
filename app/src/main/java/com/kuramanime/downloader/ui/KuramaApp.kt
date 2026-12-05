@@ -208,13 +208,14 @@ fun KuramaApp(
     }
 
     /** Memutar berkas yang ditemukan langsung dari folder akses penyimpanan. */
-    fun playStorageFile(uri: String, name: String, sizeBytes: Long) {
-        container.logger.info("Media", "Memutar berkas folder $name dari $uri")
+    fun playStorageFile(uri: String, title: String, posterUrl: String?, sizeBytes: Long) {
+        container.logger.info("Media", "Memutar berkas folder $title dari $uri")
         openPlayer(
             url = uri,
-            animeTitle = name.substringBeforeLast('.'),
+            animeTitle = title,
             episodeNumber = 0,
             resumeKey = uri,
+            posterUrl = posterUrl,
             isLocal = true,
             fileSizeBytes = sizeBytes
         )

@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -140,34 +141,43 @@ class DownloadEngine(
         scope.launch {
             stopJob(id)
             val entity = downloadDao.findById(id) ?: return@launch
-            storage.delete(effectiveFolder(entity), entity.fileName.orEmpty())
+            storage.delete(
+                effectiveFolder(entity),
+                entity.fileName.orEmpty(),
+                entity.animeTitle
+            )
             downloadDao.deleteById(id)
         }
     }
 
     /**
      * Hapus berkas video selesai beserta catatannya. Hanya dipanggil setelah
-     * pengguna memberi konfirmasi eksplisit dari layar Media.
+     * pengguna memberi konfirmasi eksplisit dari layar Media. Fungsi suspend
+     * agar pemanggil bisa memindai ulang folder setelah berkas benar-benar hilang.
      */
-    fun deleteWithFile(id: Long) {
-        scope.launch {
-            stopJob(id)
-            val entity = downloadDao.findById(id) ?: return@launch
-            storage.delete(effectiveFolder(entity), entity.fileName.orEmpty())
-            downloadDao.deleteById(id)
-        }
+    suspend fun deleteWithFile(id: Long) = withContext(Dispatchers.IO) {
+        stopJob(id)
+        val entity = downloadDao.findById(id) ?: return@withContext
+        storage.delete(
+            effectiveFolder(entity),
+            entity.fileName.orEmpty(),
+            entity.animeTitle
+        )
+        downloadDao.deleteById(id)
     }
 
     /** Hapus catatan unduhan. Berkas sementara ikut dihapus, berkas selesai dibiarkan. */
-    fun remove(id: Long) {
-        scope.launch {
-            stopJob(id)
-            val entity = downloadDao.findById(id)
-            if (entity != null && entity.status != DownloadStatus.COMPLETED) {
-                storage.delete(effectiveFolder(entity), entity.fileName.orEmpty())
-            }
-            downloadDao.deleteById(id)
+    suspend fun remove(id: Long) = withContext(Dispatchers.IO) {
+        stopJob(id)
+        val entity = downloadDao.findById(id)
+        if (entity != null && entity.status != DownloadStatus.COMPLETED) {
+            storage.delete(
+                effectiveFolder(entity),
+                entity.fileName.orEmpty(),
+                entity.animeTitle
+            )
         }
+        downloadDao.deleteById(id)
     }
 
     /** Hentikan job lalu tunggu sampai selesai agar berkas tidak dihapus saat masih ditulis. */
@@ -272,7 +282,7 @@ class DownloadEngine(
         fileName: String,
         mirror: EpisodeMirror
     ): DownloadEntity {
-        runCatching { storage.delete(effectiveFolder(entity), fileName) }
+        runCatching { storage.delete(effectiveFolder(entity), fileName, entity.animeTitle) }
         val url = mirror.url ?: entity.url
         val source = mirror.label.ifBlank { entity.source }
         downloadDao.updateSource(entity.id, url, source, now())
@@ -329,7 +339,7 @@ class DownloadEngine(
         folderUri: String?
     ): TransferResult {
         repeat(MAX_RANGE_ATTEMPTS) {
-            val target = storage.target(folderUri, fileName)
+            val target = storage.target(folderUri, fileName, entity.animeTitle)
             transferOnce(entity, target)?.let { return it }
         }
         throw SiteException("Berkas sementara tidak cocok. Hapus lalu coba lagi.")

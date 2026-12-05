@@ -277,6 +277,8 @@
     <string name="media_storage_pick">Pilih folder</string>
     <string name="media_folder_title">Berkas di folder</string>
     <string name="media_folder_video">Berkas penyimpanan</string>
+    <string name="media_folder_name">Folder %1$s</string>
+    <string name="media_delete_file_body">%1$s akan dihapus dari penyimpanan. Tindakan ini tidak bisa dibatalkan.</string>
 
     <string name="downloads_empty_title">Belum ada unduhan</string>
     <string name="downloads_empty_body">Antrean masih kosong. Buka detail anime, pilih episode, lalu ketuk ikon unduh pada salah satu mirror.</string>

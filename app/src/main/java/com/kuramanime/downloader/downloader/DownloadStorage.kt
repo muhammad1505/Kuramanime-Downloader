@@ -37,7 +37,9 @@ class DownloadStorage(
     data class StorageVideo(
         val uri: String,
         val name: String,
-        val sizeBytes: Long
+        val sizeBytes: Long,
+        /** Nama folder judul anime tempat berkas disimpan, bila ada. */
+        val folderName: String? = null
     )
 
     data class Target(
@@ -48,19 +50,20 @@ class DownloadStorage(
         val isMediaStore: Boolean = false
     )
 
-    fun target(folderUri: String?, fileName: String): Target {
+    fun target(folderUri: String?, fileName: String, animeTitle: String? = null): Target {
+        val titleFolder = folderName(animeTitle)
         val tree = folderUri
             ?.takeIf { it.startsWith("content://") }
             ?.let(Uri::parse)
         if (tree != null) {
-            return safTarget(tree, fileName)
+            return safTarget(tree, fileName, titleFolder)
         }
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching { mediaStoreTarget(fileName) }
-                .getOrElse { appTarget(fileName) }
+            runCatching { mediaStoreTarget(fileName, titleFolder) }
+                .getOrElse { appTarget(fileName, titleFolder) }
         } else {
-            runCatching { legacyTarget(fileName) }
-                .getOrElse { appTarget(fileName) }
+            runCatching { legacyTarget(fileName, titleFolder) }
+                .getOrElse { appTarget(fileName, titleFolder) }
         }
     }
 
@@ -209,7 +212,7 @@ class DownloadStorage(
         return runCatching {
             val rootId = DocumentsContract.getTreeDocumentId(tree)
             val files = mutableListOf<StorageVideo>()
-            collectVideoFiles(tree, rootId, maxDepth.coerceAtLeast(0), files)
+            collectVideoFiles(tree, rootId, maxDepth.coerceAtLeast(0), files, folderName = null)
             files.sortedWith(
                 compareBy<StorageVideo> { it.name.lowercase() }.thenBy { it.name }
             )
@@ -369,11 +372,12 @@ class DownloadStorage(
         tree: Uri,
         documentId: String,
         depth: Int,
-        output: MutableList<StorageVideo>
+        output: MutableList<StorageVideo>,
+        folderName: String?
     ) {
         val resolver = context.contentResolver
         val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
-        val directories = mutableListOf<String>()
+        val directoryIds = mutableListOf<Pair<String, String>>()
         resolver.query(
             childUri,
             arrayOf(
@@ -392,12 +396,13 @@ class DownloadStorage(
                 val mime = cursor.getString(2).orEmpty()
                 val size = if (cursor.isNull(3)) 0L else cursor.getLong(3)
                 if (mime == Document.MIME_TYPE_DIR) {
-                    directories += id
+                    directoryIds += id to name
                 } else if (mime.startsWith("video/") || isVideoName(name)) {
                     output += StorageVideo(
                         uri = DocumentsContract.buildDocumentUriUsingTree(tree, id).toString(),
                         name = name,
-                        sizeBytes = size
+                        sizeBytes = size,
+                        folderName = folderName
                     )
                 }
             }
@@ -405,8 +410,8 @@ class DownloadStorage(
         if (depth <= 0) {
             return
         }
-        directories.forEach { id ->
-            runCatching { collectVideoFiles(tree, id, depth - 1, output) }
+        directoryIds.forEach { (id, name) ->
+            runCatching { collectVideoFiles(tree, id, depth - 1, output, name) }
         }
     }
 
@@ -422,7 +427,9 @@ class DownloadStorage(
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.SIZE,
-            MediaStore.MediaColumns.MIME_TYPE
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.IS_PENDING
         )
         val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
         val videos = mutableListOf<StorageVideo>()
@@ -438,15 +445,26 @@ class DownloadStorage(
                 if (name.isBlank()) {
                     continue
                 }
+                // Berkas yang masih diunduh belum boleh tampil di pustaka.
+                if (!cursor.isNull(5) && cursor.getInt(5) == 1) {
+                    continue
+                }
                 val mime = cursor.getString(3).orEmpty()
                 if (!mime.startsWith("video/") && !isVideoName(name)) {
                     continue
                 }
                 val size = if (cursor.isNull(2)) 0L else cursor.getLong(2)
+                val relativePath = cursor.getString(4).orEmpty()
+                val folderName = relativePath
+                    .removePrefix("$DEFAULT_DISPLAY_PATH/")
+                    .trim('/')
+                    .substringBefore('/')
+                    .takeIf { it.isNotBlank() }
                 videos += StorageVideo(
                     uri = ContentUris.withAppendedId(collection, cursor.getLong(0)).toString(),
                     name = name,
-                    sizeBytes = size
+                    sizeBytes = size,
+                    folderName = folderName
                 )
             }
         }
@@ -459,7 +477,11 @@ class DownloadStorage(
             .onFailure { logger?.warn(TAG, "Folder publik tidak bisa dipindai: ${it.message}") }
             .getOrDefault(emptyList())
 
-    private fun scanDirectoryVideos(directory: File, maxDepth: Int): List<StorageVideo> {
+    private fun scanDirectoryVideos(
+        directory: File,
+        maxDepth: Int,
+        folderName: String? = null
+    ): List<StorageVideo> {
         if (!directory.isDirectory) {
             return emptyList()
         }
@@ -467,12 +489,13 @@ class DownloadStorage(
         directory.listFiles().orEmpty().forEach { entry ->
             when {
                 entry.isDirectory && maxDepth > 0 ->
-                    videos += scanDirectoryVideos(entry, maxDepth - 1)
+                    videos += scanDirectoryVideos(entry, maxDepth - 1, entry.name)
 
                 entry.isFile && isVideoName(entry.name) -> videos += StorageVideo(
                     uri = Uri.fromFile(entry).toString(),
                     name = entry.name,
-                    sizeBytes = entry.length()
+                    sizeBytes = entry.length(),
+                    folderName = folderName
                 )
             }
         }
@@ -512,12 +535,22 @@ class DownloadStorage(
         return null
     }
 
-    fun delete(folderUri: String?, fileName: String) {
+    fun delete(folderUri: String?, fileName: String, animeTitle: String? = null) {
         if (fileName.isBlank()) {
             return
         }
         if (folderUri != null && folderUri.startsWith("content://")) {
-            runCatching { delete(target(folderUri, fileName)) }
+            val tree = runCatching { Uri.parse(folderUri) }.getOrNull()
+            if (tree != null) {
+                safFind(tree, fileName)?.let { documentUri ->
+                    runCatching {
+                        DocumentsContract.deleteDocument(
+                            context.contentResolver,
+                            Uri.parse(documentUri)
+                        )
+                    }
+                }
+            }
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -529,10 +562,48 @@ class DownloadStorage(
         }
         // Folder publik dan folder cadangan aplikasi dibersihkan sekaligus;
         // unduhan bisa berpindah ke cadangan saat MediaStore menolak entri.
-        runCatching { File(publicDirectory(), fileName).delete() }
-        runCatching {
-            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?.let { File(it, fileName).delete() }
+        // Unduhan baru berada di subfolder judul, unduhan lama di akar folder.
+        val publicRoot = publicDirectory()
+        val titleFolder = folderName(animeTitle)
+        if (titleFolder != null) {
+            runCatching { File(File(publicRoot, titleFolder), fileName).delete() }
+        }
+        deleteFileNamed(publicRoot, fileName)
+        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { appRoot ->
+            if (titleFolder != null) {
+                runCatching { File(File(appRoot, titleFolder), fileName).delete() }
+            }
+            deleteFileNamed(appRoot, fileName)
+        }
+    }
+
+    /**
+     * Menghapus satu berkas yang ditampilkan langsung dari pemindaian folder.
+     * URI bisa berasal dari MediaStore, SAF, atau jalur file lama.
+     */
+    fun deleteFileByUri(uriString: String): Boolean {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return false
+        return when (uri.scheme) {
+            "content" -> {
+                val deleted = runCatching {
+                    context.contentResolver.delete(uri, null, null) > 0
+                }.getOrDefault(false)
+                deleted || runCatching {
+                    DocumentsContract.deleteDocument(context.contentResolver, uri)
+                }.getOrDefault(false)
+            }
+            else -> {
+                val path = uri.path ?: return false
+                runCatching { File(path).delete() }.getOrDefault(false)
+            }
+        }
+    }
+
+    private fun deleteFileNamed(directory: File, fileName: String) {
+        findFileInDirectory(directory, fileName, maxDepth = 2)?.let { found ->
+            Uri.parse(found).path?.let { path ->
+                runCatching { File(path).delete() }
+            }
         }
     }
 
@@ -555,28 +626,29 @@ class DownloadStorage(
             DEFAULT_FOLDER_NAME
         )
 
-    private fun legacyTarget(fileName: String): Target {
-        val directory = publicDirectory()
+    private fun legacyTarget(fileName: String, titleFolder: String?): Target {
+        val root = publicDirectory()
+        val directory = titleFolder?.let { File(root, it) } ?: root
         if (!directory.isDirectory && !directory.mkdirs()) {
-            throw IOException("Folder $DEFAULT_DISPLAY_PATH tidak bisa dibuat.")
+            throw IOException("Folder ${displayFolder(titleFolder)} tidak bisa dibuat.")
         }
         if (!directory.canWrite()) {
-            throw IOException("Folder $DEFAULT_DISPLAY_PATH tidak bisa ditulis.")
+            throw IOException("Folder ${displayFolder(titleFolder)} tidak bisa ditulis.")
         }
         val file = File(directory, fileName)
         return Target(
             fileUri = file.absolutePath,
-            displayPath = "$DEFAULT_DISPLAY_PATH/$fileName",
+            displayPath = "${displayFolder(titleFolder)}/$fileName",
             existingBytes = if (file.exists()) file.length() else 0L,
             isSaf = false
         )
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun mediaStoreTarget(fileName: String): Target {
+    private fun mediaStoreTarget(fileName: String, titleFolder: String?): Target {
         findMediaStoreTarget(fileName)?.let { return it }
 
-        val relativePath = "$DEFAULT_DISPLAY_PATH/"
+        val relativePath = "${displayFolder(titleFolder)}/"
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
             put(MediaStore.Downloads.MIME_TYPE, mimeTypeOf(fileName))
@@ -590,7 +662,7 @@ class DownloadStorage(
 
         return Target(
             fileUri = uri.toString(),
-            displayPath = "$DEFAULT_DISPLAY_PATH/$fileName",
+            displayPath = "${displayFolder(titleFolder)}/$fileName",
             existingBytes = 0L,
             isSaf = false,
             isMediaStore = true
@@ -602,18 +674,18 @@ class DownloadStorage(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return null
         }
-        val relativePath = "$DEFAULT_DISPLAY_PATH/"
         val projection = arrayOf(
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.SIZE
         )
-        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
-            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (?, ?)"
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND (" +
+            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? OR " +
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ?)"
         context.contentResolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             projection,
             selection,
-            arrayOf(fileName, relativePath, relativePath.trimEnd('/')),
+            arrayOf(fileName, "$DEFAULT_DISPLAY_PATH/%", DEFAULT_DISPLAY_PATH),
             null
         )?.use { cursor ->
             if (!cursor.moveToFirst()) {
@@ -642,9 +714,10 @@ class DownloadStorage(
         return null
     }
 
-    private fun appTarget(fileName: String): Target {
-        val directory = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+    private fun appTarget(fileName: String, titleFolder: String?): Target {
+        val root = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: File(context.filesDir, "downloads")
+        val directory = titleFolder?.let { File(root, it) } ?: root
         if (!directory.exists()) {
             directory.mkdirs()
         }
@@ -657,9 +730,10 @@ class DownloadStorage(
         )
     }
 
-    private fun safTarget(tree: Uri, fileName: String): Target {
+    private fun safTarget(tree: Uri, fileName: String, titleFolder: String?): Target {
         val resolver = context.contentResolver
-        val parentId = DocumentsContract.getTreeDocumentId(tree)
+        val parentId = titleFolder?.let { findOrCreateSafFolder(tree, it) }
+            ?: DocumentsContract.getTreeDocumentId(tree)
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
 
         var documentId: String? = null
@@ -684,7 +758,7 @@ class DownloadStorage(
             DocumentsContract.buildDocumentUriUsingTree(tree, id)
         } ?: DocumentsContract.createDocument(
             resolver,
-            tree,
+            DocumentsContract.buildDocumentUriUsingTree(tree, parentId),
             "application/octet-stream",
             fileName
         ) ?: throw IOException("Nama berkas ditolak oleh folder unduhan.")
@@ -696,6 +770,52 @@ class DownloadStorage(
             isSaf = true
         )
     }
+
+    /** Folder judul di dalam folder pilihan pengguna; dibuat sekali bila belum ada. */
+    @Synchronized
+    private fun findOrCreateSafFolder(tree: Uri, name: String): String {
+        val resolver = context.contentResolver
+        val parentId = DocumentsContract.getTreeDocumentId(tree)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        resolver.query(
+            childrenUri,
+            arrayOf(
+                Document.COLUMN_DOCUMENT_ID,
+                Document.COLUMN_DISPLAY_NAME,
+                Document.COLUMN_MIME_TYPE
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val isDirectory = cursor.getString(2) == Document.MIME_TYPE_DIR
+                if (isDirectory && cursor.getString(1).equals(name, ignoreCase = true)) {
+                    return cursor.getString(0)
+                }
+            }
+        }
+        val created = DocumentsContract.createDocument(
+            resolver,
+            DocumentsContract.buildDocumentUriUsingTree(tree, parentId),
+            Document.MIME_TYPE_DIR,
+            name
+        ) ?: throw IOException("Folder judul $name tidak bisa dibuat.")
+        return DocumentsContract.getDocumentId(created)
+    }
+
+    /** Nama folder judul yang aman dipakai di penyimpanan. */
+    private fun folderName(animeTitle: String?): String? = animeTitle?.let { raw ->
+        raw.replace(ILLEGAL_FOLDER_CHARACTERS, " ")
+            .replace(FOLDER_WHITESPACE, " ")
+            .trim()
+            .take(MAX_FOLDER_LENGTH)
+            .trim()
+            .takeIf { it.isNotEmpty() }
+    }
+
+    private fun displayFolder(titleFolder: String?): String =
+        titleFolder?.let { "$DEFAULT_DISPLAY_PATH/$it" } ?: DEFAULT_DISPLAY_PATH
 
     private fun mimeTypeOf(fileName: String): String {
         val extension = fileName.substringAfterLast('.', "").lowercase()
@@ -718,5 +838,8 @@ class DownloadStorage(
         private val VIDEO_EXTENSIONS = setOf(
             "mp4", "mkv", "webm", "m4v", "ts", "avi", "mov", "flv", "3gp", "mpg", "mpeg"
         )
+        private const val MAX_FOLDER_LENGTH = 80
+        private val ILLEGAL_FOLDER_CHARACTERS = Regex("""[\\/:*?"<>|]""")
+        private val FOLDER_WHITESPACE = Regex("""\s+""")
     }
 }
