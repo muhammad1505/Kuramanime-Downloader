@@ -71,9 +71,9 @@ class PlaybackSourceStore(context: Context) {
         dataStore.edit { preferences ->
             preferences[keyOf(episodeUrl)] =
                 listOf(
-                    url.replace(SEPARATOR, " "),
-                    quality.replace(SEPARATOR, " "),
-                    mirror.replace(SEPARATOR, " "),
+                    url.replace(SEPARATOR, ' '),
+                    quality.replace(SEPARATOR, ' '),
+                    mirror.replace(SEPARATOR, ' '),
                     System.currentTimeMillis().toString()
                 ).joinToString(SEPARATOR.toString())
             prune(preferences)
