@@ -274,15 +274,7 @@
     <string name="media_file_missing_hint">Nama berkas: %1$s</string>
     <string name="media_remove_record">Hapus catatan</string>
     <string name="media_videos_empty">Belum ada video unduhan yang selesai.</string>
-    <string name="media_storage_title">Akses penyimpanan</string>
-    <string name="media_storage_note">Lokasi unduhan default dipindai otomatis. Pilih folder lain hanya jika video disimpan di tempat berbeda.</string>
     <string name="media_storage_pick">Pilih folder</string>
-    <string name="media_storage_change">Ganti folder</string>
-    <string name="media_storage_rescan">Pindai ulang</string>
-    <string name="media_storage_scanning">Memindai folder…</string>
-    <string name="media_storage_count">%1$d berkas video terbaca di folder ini.</string>
-    <string name="media_storage_empty">Tidak ada berkas video di folder ini.</string>
-    <string name="media_storage_permission_failed">Izin folder ditolak. Pilih folder lain agar berkas bisa dibaca.</string>
     <string name="media_folder_title">Berkas di folder</string>
     <string name="media_folder_video">Berkas penyimpanan</string>
 

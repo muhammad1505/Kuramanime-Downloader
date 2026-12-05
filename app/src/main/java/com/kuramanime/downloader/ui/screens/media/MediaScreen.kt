@@ -1,7 +1,10 @@
 package com.kuramanime.downloader.ui.screens.media
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -31,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuramanime.downloader.AppContainer
@@ -71,10 +76,40 @@ fun MediaScreen(
     val error = state.error
     val context = LocalContext.current
     var missingFile by remember { mutableStateOf<DownloadEntity?>(null) }
-    var folderPickFailed by remember { mutableStateOf(false) }
 
-    // Folder dipilih dengan SAF agar izinnya bertahan setelah aplikasi dibuka
-    // ulang. Folder inilah yang dipindai untuk daftar berkas di bawah.
+    // Android hanya mengizinkan aplikasi membaca baris MediaStore milik instalasi
+    // sebelumnya lewat izin media. Minta sekali saat layar dibuka supaya berkas
+    // lama langsung muncul tanpa memilih folder manual. Cara ini sama dengan menu
+    // Koleksi di SamehadakuDL.
+    val readPermission = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+            Manifest.permission.READ_MEDIA_VIDEO
+        Build.VERSION.SDK_INT == Build.VERSION_CODES.Q ->
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        else -> Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            container.logger.warn(
+                "Media",
+                "Izin baca penyimpanan ditolak; hanya berkas milik instalasi ini yang terbaca."
+            )
+        }
+        viewModel.rescanFolder()
+    }
+
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, readPermission) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            permissionLauncher.launch(readPermission)
+        }
+    }
+
+    // Pilih folder manual hanya dipakai sebagai jalan terakhir saat berkas unduhan
+    // tertentu tidak ditemukan, bukan langkah wajib membuka menu Media.
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
@@ -87,7 +122,6 @@ fun MediaScreen(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
         }.isSuccess
-        folderPickFailed = !persisted
         if (persisted) {
             viewModel.setFolder(uri.toString())
         } else {
@@ -100,9 +134,6 @@ fun MediaScreen(
         error != null -> ErrorScreen(message = error)
         else -> MediaContent(
             state = state,
-            folderPickFailed = folderPickFailed,
-            onPickFolder = { folderPicker.launch(null) },
-            onRescanFolder = viewModel::rescanFolder,
             onPlay = { download ->
                 viewModel.resolveUri(download) { uri ->
                     if (uri != null) {
@@ -167,9 +198,6 @@ fun MediaScreen(
 @Composable
 private fun MediaContent(
     state: MediaUiState,
-    folderPickFailed: Boolean,
-    onPickFolder: () -> Unit,
-    onRescanFolder: () -> Unit,
     onPlay: (DownloadEntity) -> Unit,
     onPlayFile: (String, String, Long) -> Unit,
     onDelete: (Long) -> Unit,
@@ -184,22 +212,6 @@ private fun MediaContent(
     ) {
         item {
             MediaSummary(videoCount = state.videos.size, totalBytes = state.totalBytes)
-        }
-
-        item {
-            StorageAccessCard(
-                folderLabel = state.folderLabel,
-                scanning = state.folderScanning,
-                fileCount = state.folderVideos.size,
-                hasCustomFolder = state.hasCustomFolder,
-                error = state.folderError ?: if (folderPickFailed) {
-                    stringResource(R.string.media_storage_permission_failed)
-                } else {
-                    null
-                },
-                onPickFolder = onPickFolder,
-                onRescan = onRescanFolder
-            )
         }
 
         if (state.continueWatching.isNotEmpty()) {
@@ -287,87 +299,6 @@ private fun MediaContent(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun StorageAccessCard(
-    folderLabel: String,
-    scanning: Boolean,
-    fileCount: Int,
-    hasCustomFolder: Boolean,
-    error: String?,
-    onPickFolder: () -> Unit,
-    onRescan: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_folder),
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.media_storage_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = folderLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Text(
-                text = when {
-                    scanning -> stringResource(R.string.media_storage_scanning)
-                    fileCount > 0 -> stringResource(
-                        R.string.media_storage_count,
-                        fileCount
-                    )
-                    else -> stringResource(R.string.media_storage_empty)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (!hasCustomFolder) {
-                Text(
-                    text = stringResource(R.string.media_storage_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (error != null) {
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onPickFolder) {
-                    Text(stringResource(R.string.media_storage_change))
-                }
-                TextButton(onClick = onRescan, enabled = !scanning) {
-                    Text(stringResource(R.string.media_storage_rescan))
-                }
-            }
-        }
     }
 }
 

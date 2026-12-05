@@ -6,13 +6,27 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!--
+        Layar Media membaca berkas yang ditulis instalasi sebelumnya lewat
+        MediaStore. Android hanya mengizinkan itu dengan izin baca penyimpanan,
+        diminta sekali saat layar Media dibuka, bukan dengan memilih folder SAF.
+    -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <!--
+        Android 10: izin tulis legacy membuat berkas di Download/Kuramanime
+        bisa dibaca dan dihapus lewat jalur File tanpa pemilih folder.
+    -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
+        android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
 
     <application
         android:name=".KuramaApplication"
         android:allowBackup="false"
+        android:requestLegacyExternalStorage="true"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

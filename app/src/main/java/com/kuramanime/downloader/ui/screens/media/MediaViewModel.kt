@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -31,26 +30,14 @@ data class MediaUiState(
     val error: String? = null,
     /** Folder akses penyimpanan yang dipilih pengguna, bila ada. */
     val folderUri: String? = null,
-    /** Lokasi aktif yang dipindai; default `Download/Kuramanime` bila belum dipilih. */
-    val folderLabel: String = "",
-    val hasCustomFolder: Boolean = false,
-    /** Berkas video yang terbaca langsung dari folder pilihan pengguna. */
-    val folderVideos: List<DownloadStorage.StorageVideo> = emptyList(),
-    val folderScanning: Boolean = false,
-    val folderError: String? = null
-)
-
-/** Hasil pemindaian folder terpisah agar daftar unduhan tidak ikut dimuat ulang. */
-private data class FolderState(
-    val scanning: Boolean = false,
-    val videos: List<DownloadStorage.StorageVideo> = emptyList(),
-    val error: String? = null
+    /** Berkas video yang terbaca langsung dari lokasi penyimpanan. */
+    val folderVideos: List<DownloadStorage.StorageVideo> = emptyList()
 )
 
 /**
  * Menggabungkan posisi tontonan dan berkas unduhan selesai menjadi satu
- * perpustakaan media. Menu akses penyimpanan memindai folder pilihan pengguna
- * agar berkas yang sudah dipindahkan tetap bisa ditemukan dan diputar.
+ * perpustakaan media. Berkas dipindai dari lokasi unduhan yang dikenal setelah
+ * izin baca penyimpanan diberikan, tanpa langkah pilih folder manual.
  */
 class MediaViewModel(
     private val downloads: DownloadRepository,
@@ -59,13 +46,13 @@ class MediaViewModel(
     private val storage: DownloadStorage,
     private val logger: FileLogger
 ) : ViewModel() {
-    private val folderState = MutableStateFlow(FolderState())
+    private val folderVideos = MutableStateFlow<List<DownloadStorage.StorageVideo>>(emptyList())
 
     val uiState: StateFlow<MediaUiState> = combine(
         downloads.downloads,
         watchProgress.observeRecent(),
         settingsRepository.settings,
-        folderState
+        folderVideos
     ) { list, progress, settings, folder ->
         val completed = list.filter { it.status == DownloadStatus.COMPLETED }
         val recordedNames = completed.mapNotNull { it.fileName }.toSet()
@@ -75,14 +62,10 @@ class MediaViewModel(
             videos = completed,
             totalBytes = completed.sumOf { it.totalBytes ?: 0L },
             folderUri = settings.downloadFolderUri,
-            folderLabel = storage.storageLocation(settings.downloadFolderUri),
-            hasCustomFolder = settings.downloadFolderUri != null,
             // Berkas yang sudah punya catatan unduhan tidak ditampilkan dua kali.
-            folderVideos = folder.videos.filterNot { video ->
+            folderVideos = folder.filterNot { video ->
                 recordedNames.any { it.equals(video.name, ignoreCase = true) }
-            },
-            folderScanning = folder.scanning,
-            folderError = folder.error
+            }
         )
     }
         .catch { error ->
@@ -146,7 +129,6 @@ class MediaViewModel(
     fun removeRecord(id: Long) = downloads.remove(id)
 
     private suspend fun scanFolder(folderUri: String?) {
-        folderState.update { it.copy(scanning = true, error = null) }
         // Lokasi default selalu dipindai walau pengguna belum pernah memilih
         // folder, jadi berkas unduhan langsung muncul tanpa langkah tambahan.
         val videos = withContext(Dispatchers.IO) {
@@ -154,13 +136,9 @@ class MediaViewModel(
         }
         videos.onSuccess { list ->
             logger.info(TAG, "Lokasi penyimpanan: ${list.size} berkas video terbaca.")
-            folderState.value = FolderState(scanning = false, videos = list)
+            folderVideos.value = list
         }.onFailure { error ->
             logger.error(TAG, "Gagal memindai folder penyimpanan.", error)
-            folderState.value = FolderState(
-                scanning = false,
-                error = "Lokasi penyimpanan tidak bisa dibaca. Periksa izin folder."
-            )
         }
     }
 

@@ -270,18 +270,6 @@ class DownloadStorage(
         )
     }
 
-    /**
-     * Lokasi aktif yang dipakai untuk menampilkan dan memindai berkas. Selalu ada
-     * nilai karena unduhan default `Download/Kuramanime` tidak perlu dipilih dulu.
-     */
-    fun storageLocation(folderUri: String?): String {
-        val custom = folderUri?.takeIf { it.startsWith("content://") }
-        if (custom != null) {
-            folderLabel(custom)?.let { return it }
-        }
-        return DEFAULT_DISPLAY_PATH
-    }
-
     /** Folder yang masih diizinkan sistem untuk dibaca aplikasi ini. */
     fun persistedTrees(): List<Uri> = runCatching {
         context.contentResolver.persistedUriPermissions
@@ -292,16 +280,6 @@ class DownloadStorage(
             .distinct()
             .toList()
     }.getOrDefault(emptyList())
-
-    /** Label pendek folder untuk ditampilkan di layar Media. */
-    fun folderLabel(uri: String?): String? {
-        if (uri.isNullOrBlank()) {
-            return null
-        }
-        val parsed = runCatching { Uri.parse(uri) }.getOrNull()
-        return parsed?.lastPathSegment?.substringAfterLast(':')?.takeIf { it.isNotBlank() }
-            ?: parsed?.lastPathSegment
-    }
 
     private fun findPublicFile(fileName: String): String? {
         val directory = publicDirectory()
