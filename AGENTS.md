@@ -38,7 +38,7 @@ Diambil dari `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts`
 | Room | 2.8.5 |
 | DataStore | 1.3.0 |
 | Navigation Compose | 2.9.8 |
-| versionCode / versionName | 2 / 0.1.0 |
+| versionCode / versionName | 3 / 0.1.1 |
 | Branch CI | `main` |
 
 Build release memakai R8 + resource shrinking (`app/build.gradle.kts`). Debug memakai suffix `applicationIdSuffix ".debug"`.
@@ -208,6 +208,7 @@ Jangan mengganti versi Kotlin/AGP/Gradle/SDK/library utama tanpa alasan jelas da
 - Tag `v<versi>` menjalankan job rilis: guard `versionName` == tag == heading README, verifikasi signature APK, lalu publikasi `kuramanime-dl-v<versi>.apk` dan `SHA256SUMS`.
 - Validasi build signed tanpa tag: `gh workflow run "Android CI" --ref main -f release=true`.
 - Tag push melewati job test; pastikan test hijau di `main` untuk commit yang sama sebelum tag.
+- Jangan menambahkan `REQUEST_INSTALL_PACKAGES`, pemasang APK di dalam aplikasi, `requestLegacyExternalStorage`, atau `FileProvider` untuk APK pembaruan. Pola itu memicu peringatan Play Protect. Pembaruan hanya membuka halaman rilis resmi di peramban.
 
 ## 15. Tahap pengembangan
 

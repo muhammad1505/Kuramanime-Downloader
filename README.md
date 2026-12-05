@@ -19,7 +19,7 @@ mengunduh episode, dan memutarnya langsung di dalam aplikasi.
 - Riwayat, statistik, log, backup/restore langganan dan preferensi.
 - Pembersihan riwayat unduhan selesai (opsional) dan Smart Storage untuk video
   yang sudah ditonton (default nonaktif).
-- Pembaruan aplikasi di dalam aplikasi lewat GitHub Releases.
+- Pemeriksaan pembaruan lewat GitHub Releases; APK diunduh dari halaman rilis resmi di peramban.
 
 ## Build lokal
 
@@ -106,3 +106,12 @@ Rilis pertama Kuramanime Downloader, dibagikan sebagai APK bertanda tangan.
 - Smart Storage dapat menghapus video yang sudah ditonton setelah masa tenggang
   (default nonaktif).
 - Pemeriksaan pembaruan aplikasi berfungsi setelah rilis pertama tersedia.
+
+## Rilis 0.1.1
+
+- Pemasang APK di dalam aplikasi dihapus: pembaruan kini membuka halaman rilis
+  resmi di peramban, jadi aplikasi tidak lagi meminta izin memasang aplikasi.
+- Izin penyimpanan lama (`requestLegacyExternalStorage`) dilepas; unduhan di
+  Android 10 ke atas tetap memakai MediaStore.
+- Catatan: peringatan Play Protect tidak bisa dijamin hilang untuk APK yang
+  dipasang di luar Play Store. Perubahan ini menghapus pemicu utamanya.

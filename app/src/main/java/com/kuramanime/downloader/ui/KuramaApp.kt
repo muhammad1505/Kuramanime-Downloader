@@ -1,5 +1,6 @@
 package com.kuramanime.downloader.ui
 
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
@@ -85,6 +87,7 @@ fun KuramaApp(
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val updateViewModel: UpdateViewModel = viewModel(
         factory = AppViewModelProvider.update(container)
     )
@@ -659,7 +662,18 @@ fun KuramaApp(
         UpdateAvailableDialog(
             release = availableRelease,
             state = updateState,
-            onInstall = updateViewModel::installUpdate,
+            onOpenRelease = {
+                // APK tidak diunduh/dipasang oleh aplikasi; halaman rilis
+                // dibuka di peramban agar sistem yang menangani pemasangan.
+                val url = availableRelease.pageUrl
+                    .takeIf { it.isNotBlank() }
+                    ?: availableRelease.downloadUrl
+                if (url != null) {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    }
+                }
+            },
             onDismiss = updateViewModel::dismissDialog
         )
     }

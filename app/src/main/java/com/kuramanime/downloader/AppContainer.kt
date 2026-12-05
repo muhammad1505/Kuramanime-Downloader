@@ -23,7 +23,6 @@ import com.kuramanime.downloader.data.repository.WatchProgressRepository
 import com.kuramanime.downloader.data.smartstorage.SmartStorageManager
 import com.kuramanime.downloader.data.smartstorage.WatchedFileStore
 import com.kuramanime.downloader.data.update.UpdateChecker
-import com.kuramanime.downloader.data.update.UpdateInstaller
 import com.kuramanime.downloader.downloader.DownloadEngine
 import com.kuramanime.downloader.downloader.DownloadStorage
 import com.kuramanime.downloader.downloader.SubscriptionNotifications
@@ -53,11 +52,6 @@ class AppContainer(context: Context) {
         client = httpClient.client.newBuilder()
             .callTimeout(20, TimeUnit.SECONDS)
             .build(),
-        logger = logger
-    )
-    val updateInstaller = UpdateInstaller(
-        context = appContext,
-        client = downloadClient,
         logger = logger
     )
     val episodeLinkLoader = EpisodeLinkLoader(httpClient)

@@ -7,11 +7,7 @@ import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.preferences.AppSettings
 import com.kuramanime.downloader.data.preferences.SettingsRepository
 import com.kuramanime.downloader.data.update.AppRelease
-import com.kuramanime.downloader.data.update.InstallResult
 import com.kuramanime.downloader.data.update.UpdateChecker
-import com.kuramanime.downloader.data.update.UpdateInstaller
-import java.io.File
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,24 +15,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Pesan sekali tampil untuk hasil pengecekan atau pemasangan. */
+/** Pesan sekali tampil untuk hasil pengecekan pembaruan. */
 enum class UpdateNotice {
     UP_TO_DATE,
-    CHECK_FAILED,
-    NO_APK,
-    DOWNLOAD_FAILED,
-    INSTALL_PERMISSION,
-    INSTALL_FAILED
+    CHECK_FAILED
 }
 
 data class UpdateUiState(
     val isChecking: Boolean = false,
-    val isDownloading: Boolean = false,
-    val downloadProgress: Float? = null,
     /** Rilis yang lebih baru dari versi terpasang, bila ada. */
     val latest: AppRelease? = null,
-    /** APK yang sudah terunduh dan siap dipasang. */
-    val apkFile: File? = null,
     val showDialog: Boolean = false,
     /** Pengecekan sudah pernah dijalankan pada sesi ini. */
     val checkedOnce: Boolean = false,
@@ -44,22 +32,23 @@ data class UpdateUiState(
 )
 
 /**
- * Menjalankan pengecekan pembaruan, mengunduh APK, dan membuka pemasang Android.
+ * Memeriksa rilis terbaru di GitHub Releases.
+ *
+ * Aplikasi tidak mengunduh atau memasang APK sendiri: pemasangan APK dari
+ * dalam aplikasi membutuhkan izin `REQUEST_INSTALL_PACKAGES` yang membuat
+ * pemindai keamanan menandai aplikasi dan tidak lagi diizinkan Play. Pengguna
+ * diarahkan ke halaman rilis resmi untuk mengunduh APK-nya.
  *
  * Pengecekan otomatis dilakukan paling sering sekali sehari saat aplikasi
- * dibuka. Rilis yang sama hanya ditawarkan sekali; pengguna yang menutup dialog
- * tidak diganggu lagi sampai versi berikutnya muncul.
+ * dibuka. Rilis yang sama hanya ditawarkan sekali.
  */
 class UpdateViewModel(
     private val checker: UpdateChecker,
-    private val installer: UpdateInstaller,
     private val settingsRepository: SettingsRepository,
     private val logger: FileLogger
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(UpdateUiState())
     val uiState: StateFlow<UpdateUiState> = _uiState.asStateFlow()
-
-    private var downloadJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -86,53 +75,6 @@ class UpdateViewModel(
         }
     }
 
-    /** Mengunduh APK rilis lalu membuka pemasang Android. */
-    fun installUpdate() {
-        val state = _uiState.value
-        val release = state.latest ?: return
-        val downloaded = state.apkFile
-        if (downloaded != null && downloaded.isFile) {
-            launchInstaller(downloaded)
-            return
-        }
-        if (downloadJob?.isActive == true) {
-            return
-        }
-        if (release.downloadUrl == null) {
-            _uiState.update { it.copy(notice = UpdateNotice.NO_APK) }
-            return
-        }
-        downloadJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isDownloading = true,
-                    downloadProgress = 0f,
-                    notice = null
-                )
-            }
-            installer.download(release) { fraction ->
-                _uiState.update { it.copy(downloadProgress = fraction) }
-            }.onSuccess { file ->
-                _uiState.update {
-                    it.copy(
-                        isDownloading = false,
-                        downloadProgress = 1f,
-                        apkFile = file
-                    )
-                }
-                launchInstaller(file)
-            }.onFailure {
-                _uiState.update {
-                    it.copy(
-                        isDownloading = false,
-                        downloadProgress = null,
-                        notice = UpdateNotice.DOWNLOAD_FAILED
-                    )
-                }
-            }
-        }
-    }
-
     /** Menutup dialog dan mengingat rilis agar tidak ditawarkan otomatis lagi. */
     fun dismissDialog() {
         val release = _uiState.value.latest
@@ -144,10 +86,6 @@ class UpdateViewModel(
                 }
             }
         }
-    }
-
-    fun clearNotice() {
-        _uiState.update { it.copy(notice = null) }
     }
 
     private suspend fun check(manual: Boolean, settings: AppSettings) {
@@ -182,15 +120,6 @@ class UpdateViewModel(
                 )
             }
         }
-    }
-
-    private fun launchInstaller(file: File) {
-        val notice = when (installer.install(file)) {
-            InstallResult.LAUNCHED -> null
-            InstallResult.NEED_PERMISSION -> UpdateNotice.INSTALL_PERMISSION
-            InstallResult.FAILED -> UpdateNotice.INSTALL_FAILED
-        }
-        _uiState.update { it.copy(notice = notice) }
     }
 
     private companion object {

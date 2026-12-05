@@ -146,7 +146,6 @@ object AppViewModelProvider {
         initializer {
             UpdateViewModel(
                 checker = container.updateChecker,
-                installer = container.updateInstaller,
                 settingsRepository = container.settingsRepository,
                 logger = container.logger
             )

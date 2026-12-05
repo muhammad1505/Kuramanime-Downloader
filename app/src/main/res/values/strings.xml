@@ -494,30 +494,23 @@
     <string name="more_logs_desc">Aktivitas dan diagnosa dasar</string>
     <string name="more_settings_desc">Tema, folder, kualitas, dan preferensi</string>
     <string name="more_about_desc">Versi, teknologi, dan status pengembangan</string>
-    <string name="more_update_desc">Unduh dan pasang versi terbaru tanpa keluar aplikasi</string>
+    <string name="more_update_desc">Buka halaman rilis untuk versi terbaru</string>
 
     <string name="update_title">Pembaruan tersedia</string>
     <string name="update_version_available">Versi %1$s tersedia. Versi terpasang %2$s.</string>
     <string name="update_notes_title">Catatan rilis</string>
     <string name="update_no_notes">Rilis ini belum menyertakan catatan perubahan.</string>
-    <string name="update_download_install">Unduh &amp; pasang</string>
-    <string name="update_downloading">Mengunduh pembaruan…</string>
-    <string name="update_download_progress">%1$d%%</string>
-    <string name="update_install_now">Pasang pembaruan</string>
+    <string name="update_open_release">Buka halaman rilis</string>
     <string name="update_later">Nanti</string>
-    <string name="update_no_apk">Rilis ini belum menyertakan berkas APK.</string>
-    <string name="update_download_failed">APK gagal diunduh. Periksa koneksi lalu coba lagi.</string>
-    <string name="update_install_permission">Izinkan instalasi dari sumber tidak dikenal, lalu ketuk Pasang pembaruan.</string>
-    <string name="update_install_failed">Pemasang Android tidak bisa dibuka.</string>
     <string name="update_checking">Memeriksa pembaruan…</string>
     <string name="update_up_to_date">Aplikasi sudah versi terbaru.</string>
     <string name="update_check_failed">Gagal memeriksa pembaruan. Periksa koneksi.</string>
-    <string name="update_available_status">Versi %1$s siap dipasang.</string>
+    <string name="update_available_status">Versi %1$s tersedia.</string>
     <string name="update_idle_status">Versi terpasang %1$s.</string>
 
     <string name="settings_update_title">Pembaruan</string>
     <string name="settings_update_check">Pembaruan aplikasi</string>
-    <string name="settings_update_note">APK diunduh di dalam aplikasi, lalu pemasang Android dibuka.</string>
+    <string name="settings_update_note">Halaman rilis dibuka di peramban agar APK diunduh dari sumber resmi.</string>
     <string name="settings_auto_update">Periksa pembaruan otomatis</string>
     <string name="settings_auto_update_note">Diperiksa maksimal sekali sehari saat aplikasi dibuka.</string>
     <string name="more_roadmap_title">Status fitur</string>
