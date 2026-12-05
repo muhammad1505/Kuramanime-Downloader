@@ -39,7 +39,10 @@ class SettingsRepository(context: Context) {
                 subscriptionIntervalHours = SettingsSanitizer.normalizeIntervalHours(
                     preferences[Keys.SUBSCRIPTION_INTERVAL_HOURS]
                 ),
-                lastSubscriptionCheck = preferences[Keys.LAST_SUBSCRIPTION_CHECK] ?: 0L
+                lastSubscriptionCheck = preferences[Keys.LAST_SUBSCRIPTION_CHECK] ?: 0L,
+                autoUpdateCheck = preferences[Keys.AUTO_UPDATE_CHECK] ?: true,
+                lastUpdateCheck = preferences[Keys.LAST_UPDATE_CHECK] ?: 0L,
+                lastPromptedUpdateVersion = preferences[Keys.LAST_PROMPTED_UPDATE_VERSION]
             )
         }
 
@@ -100,6 +103,20 @@ class SettingsRepository(context: Context) {
         dataStore.edit { preferences -> preferences[Keys.LAST_SUBSCRIPTION_CHECK] = timestamp }
     }
 
+    suspend fun setAutoUpdateCheck(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[Keys.AUTO_UPDATE_CHECK] = enabled }
+    }
+
+    suspend fun setLastUpdateCheck(timestamp: Long) {
+        dataStore.edit { preferences -> preferences[Keys.LAST_UPDATE_CHECK] = timestamp }
+    }
+
+    suspend fun setLastPromptedUpdateVersion(versionName: String) {
+        dataStore.edit { preferences ->
+            preferences[Keys.LAST_PROMPTED_UPDATE_VERSION] = versionName
+        }
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DOWNLOAD_FOLDER_URI = stringPreferencesKey("download_folder_uri")
@@ -109,5 +126,8 @@ class SettingsRepository(context: Context) {
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val SUBSCRIPTION_INTERVAL_HOURS = intPreferencesKey("subscription_interval_hours")
         val LAST_SUBSCRIPTION_CHECK = longPreferencesKey("last_subscription_check")
+        val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        val LAST_PROMPTED_UPDATE_VERSION = stringPreferencesKey("last_prompted_update_version")
     }
 }

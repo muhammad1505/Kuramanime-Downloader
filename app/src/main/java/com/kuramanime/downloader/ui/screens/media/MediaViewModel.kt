@@ -34,7 +34,16 @@ data class MediaFolderVideo(
     /** Judul yang ditampilkan: nama folder judul, atau nama berkas lama. */
     val title: String
         get() = folderName ?: name.substringBeforeLast('.')
+
+    /** Kunci unik berkas: judul folder + nama berkas. */
+    val key: String
+        get() = normalizeMediaKey(folderName, name)
 }
+
+/** Nama judul dinormalisasi supaya catatan unduhan dan nama folder saling cocok. */
+internal fun normalizeMediaKey(folderOrTitle: String?, fileName: String): String =
+    (folderOrTitle.orEmpty().lowercase().filter { it.isLetterOrDigit() }) +
+        "|" + fileName.lowercase()
 
 data class MediaUiState(
     val isLoading: Boolean = true,
@@ -70,6 +79,13 @@ class MediaViewModel(
         folderVideos
     ) { list, progress, settings, folder ->
         val completed = list.filter { it.status == DownloadStatus.COMPLETED }
+        // Satu berkas bisa punya nama sama di dua anime berbeda, jadi berkas
+        // dicocokkan dengan pasangan judul + nama, bukan nama saja.
+        val recordedKeys = completed
+            .mapNotNull { download ->
+                download.fileName?.let { normalizeMediaKey(download.animeTitle, it) }
+            }
+            .toSet()
         val recordedNames = completed.mapNotNull { it.fileName }.toSet()
         // Sampul diambil dari catatan unduhan judul yang sama supaya berkas
         // hasil pindai folder tidak tampil sebagai kotak kosong.
@@ -82,7 +98,9 @@ class MediaViewModel(
         // Berkas yang sudah punya catatan unduhan tidak ditampilkan dua kali.
         val scanned = folder
             .filterNot { video ->
-                recordedNames.any { it.equals(video.name, ignoreCase = true) }
+                video.key in recordedKeys ||
+                    (video.folderName == null &&
+                        recordedNames.any { it.equals(video.name, ignoreCase = true) })
             }
             .map { video ->
                 MediaFolderVideo(
@@ -176,7 +194,7 @@ class MediaViewModel(
     fun deleteFolderVideo(video: MediaFolderVideo) {
         viewModelScope.launch {
             val deleted = withContext(Dispatchers.IO) {
-                storage.deleteFileByUri(video.uri)
+                storage.deleteFileByUri(video.uri, video.folderName)
             }
             if (deleted) {
                 logger.info(TAG, "Berkas folder dihapus: ${video.name}")

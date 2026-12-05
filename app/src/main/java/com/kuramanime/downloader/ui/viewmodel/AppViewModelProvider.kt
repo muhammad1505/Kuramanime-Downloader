@@ -18,6 +18,7 @@ import com.kuramanime.downloader.ui.screens.search.SearchViewModel
 import com.kuramanime.downloader.ui.screens.settings.SettingsViewModel
 import com.kuramanime.downloader.ui.screens.stats.StatsViewModel
 import com.kuramanime.downloader.ui.screens.subscriptions.SubscriptionsViewModel
+import com.kuramanime.downloader.ui.screens.update.UpdateViewModel
 
 object AppViewModelProvider {
     fun home(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
@@ -132,5 +133,16 @@ object AppViewModelProvider {
 
     fun more(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
         initializer { MoreViewModel(container.backupManager) }
+    }
+
+    fun update(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            UpdateViewModel(
+                checker = container.updateChecker,
+                installer = container.updateInstaller,
+                settingsRepository = container.settingsRepository,
+                logger = container.logger
+            )
+        }
     }
 }

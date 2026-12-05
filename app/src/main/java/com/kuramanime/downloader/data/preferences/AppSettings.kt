@@ -10,5 +10,11 @@ data class AppSettings(
     /** Jarak pengecekan episode langganan di latar belakang, dalam jam. */
     val subscriptionIntervalHours: Int = SettingsSanitizer.DEFAULT_INTERVAL_HOURS,
     /** Waktu pengecekan episode langganan terakhir, 0 bila belum pernah. */
-    val lastSubscriptionCheck: Long = 0L
+    val lastSubscriptionCheck: Long = 0L,
+    /** Periksa rilis aplikasi baru secara otomatis saat aplikasi dibuka. */
+    val autoUpdateCheck: Boolean = true,
+    /** Waktu pengecekan pembaruan aplikasi terakhir, 0 bila belum pernah. */
+    val lastUpdateCheck: Long = 0L,
+    /** Versi rilis yang sudah pernah ditawarkan agar tidak ditanya berulang. */
+    val lastPromptedUpdateVersion: String? = null
 )

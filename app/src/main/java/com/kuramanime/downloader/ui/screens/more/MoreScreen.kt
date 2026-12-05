@@ -23,12 +23,19 @@ import com.kuramanime.downloader.R
 import com.kuramanime.downloader.ui.components.InfoCard
 import com.kuramanime.downloader.ui.components.MoreRow
 import com.kuramanime.downloader.ui.components.SectionTitle
+import com.kuramanime.downloader.ui.components.updateStatusText
 import com.kuramanime.downloader.ui.navigation.KuramaDestination
+import com.kuramanime.downloader.ui.screens.update.UpdateUiState
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 import java.time.LocalDate
 
 @Composable
-fun MoreScreen(container: AppContainer, onNavigate: (KuramaDestination) -> Unit) {
+fun MoreScreen(
+    container: AppContainer,
+    onNavigate: (KuramaDestination) -> Unit,
+    updateState: UpdateUiState,
+    onCheckUpdate: () -> Unit
+) {
     val viewModel: MoreViewModel = viewModel(factory = AppViewModelProvider.more(container))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -96,6 +103,12 @@ fun MoreScreen(container: AppContainer, onNavigate: (KuramaDestination) -> Unit)
         BackupStatus(state = state)
 
         SectionTitle(stringResource(R.string.more_info_title))
+        MoreRow(
+            iconRes = R.drawable.ic_refresh,
+            title = stringResource(R.string.settings_update_check),
+            subtitle = updateStatusText(updateState),
+            onClick = onCheckUpdate
+        )
         MoreRow(
             iconRes = R.drawable.ic_about,
             title = stringResource(R.string.title_about),

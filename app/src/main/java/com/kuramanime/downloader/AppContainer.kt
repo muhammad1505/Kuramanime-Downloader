@@ -19,6 +19,8 @@ import com.kuramanime.downloader.data.repository.PosterBackfill
 import com.kuramanime.downloader.data.repository.SubscriptionChecker
 import com.kuramanime.downloader.data.repository.SubscriptionRepository
 import com.kuramanime.downloader.data.repository.WatchProgressRepository
+import com.kuramanime.downloader.data.update.UpdateChecker
+import com.kuramanime.downloader.data.update.UpdateInstaller
 import com.kuramanime.downloader.downloader.DownloadEngine
 import com.kuramanime.downloader.downloader.DownloadStorage
 import com.kuramanime.downloader.downloader.SubscriptionNotifications
@@ -43,6 +45,17 @@ class AppContainer(context: Context) {
         .readTimeout(5, TimeUnit.MINUTES)
         .writeTimeout(5, TimeUnit.MINUTES)
         .build()
+    val updateChecker = UpdateChecker(
+        client = httpClient.client.newBuilder()
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build(),
+        logger = logger
+    )
+    val updateInstaller = UpdateInstaller(
+        context = appContext,
+        client = downloadClient,
+        logger = logger
+    )
     val episodeLinkLoader = EpisodeLinkLoader(httpClient)
     val mediaResolver = MediaResolver(httpClient.client, logger)
     val animeRepository = AnimeRepository(

@@ -57,12 +57,20 @@ import com.kuramanime.downloader.data.preferences.ThemeMode
 import com.kuramanime.downloader.ui.components.ErrorCard
 import com.kuramanime.downloader.ui.components.LoadingScreen
 import com.kuramanime.downloader.ui.components.labelRes
+import com.kuramanime.downloader.ui.components.updateStatusText
 import com.kuramanime.downloader.ui.navigation.KuramaDestination
+import com.kuramanime.downloader.ui.screens.update.UpdateUiState
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> Unit) {
+fun SettingsScreen(
+    container: AppContainer,
+    onNavigate: (KuramaDestination) -> Unit,
+    updateState: UpdateUiState,
+    onCheckUpdate: () -> Unit,
+    onAutoUpdateChange: (Boolean) -> Unit
+) {
     val viewModel: SettingsViewModel = viewModel(factory = AppViewModelProvider.settings(container))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val writeError by viewModel.writeError.collectAsStateWithLifecycle()
@@ -178,6 +186,23 @@ fun SettingsScreen(container: AppContainer, onNavigate: (KuramaDestination) -> U
                 title = stringResource(R.string.settings_theme),
                 value = stringResource(settings.themeMode.labelRes()),
                 onClick = { showThemeDialog = true }
+            )
+        }
+
+        SettingsSection(title = stringResource(R.string.settings_update_title)) {
+            SettingsRow(
+                iconRes = R.drawable.ic_refresh,
+                title = stringResource(R.string.settings_update_check),
+                subtitle = updateStatusText(updateState),
+                onClick = onCheckUpdate
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                iconRes = R.drawable.ic_refresh,
+                title = stringResource(R.string.settings_auto_update),
+                subtitle = stringResource(R.string.settings_auto_update_note),
+                checked = settings.autoUpdateCheck,
+                onCheckedChange = onAutoUpdateChange
             )
         }
 

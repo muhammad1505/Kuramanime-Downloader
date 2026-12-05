@@ -551,12 +551,14 @@ class DownloadStorage(
                     }
                 }
             }
+            cleanupEmptyTitleFolder(folderUri, animeTitle)
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val found = findMediaStoreTarget(fileName)
             if (found != null) {
                 delete(found)
+                cleanupEmptyTitleFolder(folderUri, animeTitle)
                 return
             }
         }
@@ -575,20 +577,22 @@ class DownloadStorage(
             }
             deleteFileNamed(appRoot, fileName)
         }
+        cleanupEmptyTitleFolder(folderUri, animeTitle)
     }
 
     /**
      * Menghapus satu berkas yang ditampilkan langsung dari pemindaian folder.
-     * URI bisa berasal dari MediaStore, SAF, atau jalur file lama.
+     * URI bisa berasal dari MediaStore, SAF, atau jalur file lama. Folder judul
+     * yang menjadi kosong ikut dihapus agar tidak menumpuk folder tanpa isi.
      */
-    fun deleteFileByUri(uriString: String): Boolean {
+    fun deleteFileByUri(uriString: String, animeTitle: String? = null): Boolean {
         val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return false
-        return when (uri.scheme) {
+        val deleted = when (uri.scheme) {
             "content" -> {
-                val deleted = runCatching {
+                val removed = runCatching {
                     context.contentResolver.delete(uri, null, null) > 0
                 }.getOrDefault(false)
-                deleted || runCatching {
+                removed || runCatching {
                     DocumentsContract.deleteDocument(context.contentResolver, uri)
                 }.getOrDefault(false)
             }
@@ -597,7 +601,117 @@ class DownloadStorage(
                 runCatching { File(path).delete() }.getOrDefault(false)
             }
         }
+        if (deleted) {
+            cleanupEmptyTitleFolder(null, animeTitle)
+        }
+        return deleted
     }
+
+    /**
+     * Menghapus folder judul anime yang sudah tidak berisi berkas lagi.
+     *
+     * MediaStore tidak menyediakan operasi hapus folder, jadi folder diperiksa
+     * dulu: tidak ada baris berkas tersisa, lalu folder dicoba dihapus lewat
+     * jalur file. Bila sistem menolak (folder masih dipakai atau bukan milik
+     * aplikasi), folder dibiarkan dan hanya dicatat di log.
+     */
+    fun cleanupEmptyTitleFolder(folderUri: String?, animeTitle: String?) {
+        val name = folderName(animeTitle) ?: return
+        val trees = buildList {
+            folderUri?.takeIf { it.startsWith("content://") }?.let { add(it) }
+            persistedTrees().forEach { add(it.toString()) }
+        }.distinct()
+        trees.forEach { treeUri ->
+            runCatching {
+                safDeleteEmptyFolder(Uri.parse(treeUri), name)
+            }.onFailure {
+                logger?.warn(TAG, "Folder $name tidak bisa dibersihkan dari akses penyimpanan.")
+            }
+        }
+
+        val publicRoot = publicDirectory()
+        // Folder publik hanya dihapus bila MediaStore sudah tidak menyisakan
+        // entri di dalamnya; query yang gagal tidak dianggap kosong.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (mediaStoreFolderIsEmpty(name) == true) {
+                deleteDirectoryIfEmpty(File(publicRoot, name))
+            }
+        } else {
+            deleteDirectoryIfEmpty(File(publicRoot, name))
+        }
+        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { appRoot ->
+            deleteDirectoryIfEmpty(File(appRoot, name))
+        }
+    }
+
+    private fun deleteDirectoryIfEmpty(directory: File) {
+        if (!directory.isDirectory) {
+            return
+        }
+        val children = runCatching { directory.listFiles() }.getOrNull() ?: return
+        if (children.isNotEmpty()) {
+            return
+        }
+        if (runCatching { directory.delete() }.getOrDefault(false)) {
+            logger?.info(TAG, "Folder kosong dihapus: ${directory.name}")
+        }
+    }
+
+    private fun safDeleteEmptyFolder(tree: Uri, name: String) {
+        val resolver = context.contentResolver
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId)
+        var folderId: String? = null
+        resolver.query(
+            childrenUri,
+            arrayOf(
+                Document.COLUMN_DOCUMENT_ID,
+                Document.COLUMN_DISPLAY_NAME,
+                Document.COLUMN_MIME_TYPE
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val isDirectory = cursor.getString(2) == Document.MIME_TYPE_DIR
+                if (isDirectory && cursor.getString(1).equals(name, ignoreCase = true)) {
+                    folderId = cursor.getString(0)
+                    break
+                }
+            }
+        }
+        val id = folderId ?: return
+        val folderChildren = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+        val count = resolver.query(
+            folderChildren,
+            arrayOf(Document.COLUMN_DOCUMENT_ID),
+            null,
+            null,
+            null
+        )?.use { it.count } ?: return
+        if (count != 0) {
+            return
+        }
+        runCatching {
+            DocumentsContract.deleteDocument(
+                resolver,
+                DocumentsContract.buildDocumentUriUsingTree(tree, id)
+            )
+            logger?.info(TAG, "Folder kosong dihapus dari akses penyimpanan: $name")
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun mediaStoreFolderIsEmpty(name: String): Boolean? = runCatching {
+        context.contentResolver.query(
+            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf("$DEFAULT_DISPLAY_PATH/$name/"),
+            null
+        )?.use { it.count == 0 }
+    }.getOrNull()
 
     private fun deleteFileNamed(directory: File, fileName: String) {
         findFileInDirectory(directory, fileName, maxDepth = 2)?.let { found ->

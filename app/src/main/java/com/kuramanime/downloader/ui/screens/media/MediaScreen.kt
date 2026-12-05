@@ -232,18 +232,25 @@ private fun MediaContent(
             }
         }
 
-        item {
-            MediaSectionTitle(text = stringResource(R.string.media_videos_title))
-        }
         if (state.videos.isEmpty()) {
-            item {
-                Text(
-                    text = stringResource(R.string.media_videos_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            // Pesan kosong hanya muncul bila tidak ada berkas sama sekali,
+            // termasuk berkas hasil pemindaian folder di bagian bawah.
+            if (state.folderVideos.isEmpty()) {
+                item {
+                    MediaSectionTitle(text = stringResource(R.string.media_videos_title))
+                }
+                item {
+                    Text(
+                        text = stringResource(R.string.media_videos_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         } else {
+            item {
+                MediaSectionTitle(text = stringResource(R.string.media_videos_title))
+            }
             items(state.videos, key = { "video-${it.id}" }) { download ->
                 VideoRow(
                     title = download.animeTitle,

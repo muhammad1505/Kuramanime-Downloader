@@ -44,10 +44,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuramanime.downloader.AppContainer
 import com.kuramanime.downloader.R
 import com.kuramanime.downloader.data.local.entity.DownloadEntity
 import com.kuramanime.downloader.data.local.entity.WatchProgressEntity
+import com.kuramanime.downloader.ui.components.UpdateAvailableDialog
 import com.kuramanime.downloader.ui.navigation.EpisodeTarget
 import com.kuramanime.downloader.ui.navigation.KuramaDestination
 import com.kuramanime.downloader.ui.screens.about.AboutScreen
@@ -66,6 +69,8 @@ import com.kuramanime.downloader.ui.screens.search.SearchScreen
 import com.kuramanime.downloader.ui.screens.settings.SettingsScreen
 import com.kuramanime.downloader.ui.screens.stats.StatsScreen
 import com.kuramanime.downloader.ui.screens.subscriptions.SubscriptionsScreen
+import com.kuramanime.downloader.ui.screens.update.UpdateViewModel
+import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 
 private val BRAND_LOGO_SIZE = 38.dp
 
@@ -77,10 +82,13 @@ fun KuramaApp(
     onPendingEpisodeHandled: () -> Unit = {}
 ) {
     val navController = rememberNavController()
+    val updateViewModel: UpdateViewModel = viewModel(
+        factory = AppViewModelProvider.update(container)
+    )
+    val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
     val backStack by navController.currentBackStack.collectAsState()
     val currentDestination = KuramaDestination.fromRoute(backStack.lastOrNull()?.destination?.route)
     val isHome = currentDestination?.route == KuramaDestination.Home.route
-    val isDownloads = currentDestination?.route == KuramaDestination.Downloads.route
     val isPlayer = currentDestination?.route == KuramaDestination.Player.route
     // Bottom bar tetap tampil di layar turunan agar pengguna bisa berpindah
     // tab tanpa harus menekan kembali berulang kali. Hanya pemutar yang tampil
@@ -297,12 +305,23 @@ fun KuramaApp(
                         }
                     },
                     actions = {
-                        if (isHome || isDownloads) {
-                            IconButton(onClick = { navigate(KuramaDestination.Search) }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_search),
-                                    contentDescription = stringResource(R.string.nav_search)
-                                )
+                        // Aksi app bar disamakan untuk semua tab utama supaya
+                        // menu Lainnya selalu bisa dibuka dari layar mana pun.
+                        val destination = currentDestination
+                        if (destination != null && destination.isTopLevel) {
+                            val showSearch = destination.route in setOf(
+                                KuramaDestination.Home.route,
+                                KuramaDestination.Downloads.route,
+                                KuramaDestination.Media.route,
+                                KuramaDestination.Subscriptions.route
+                            )
+                            if (showSearch) {
+                                IconButton(onClick = { navigate(KuramaDestination.Search) }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_search),
+                                        contentDescription = stringResource(R.string.nav_search)
+                                    )
+                                }
                             }
                             IconButton(onClick = { navigate(KuramaDestination.More) }) {
                                 Icon(
@@ -518,7 +537,12 @@ fun KuramaApp(
                 SubscriptionsScreen(container = container)
             }
             composable(KuramaDestination.More.route) {
-                MoreScreen(container = container, onNavigate = { navigate(it) })
+                MoreScreen(
+                    container = container,
+                    onNavigate = { navigate(it) },
+                    updateState = updateState,
+                    onCheckUpdate = updateViewModel::checkManually
+                )
             }
             composable(KuramaDestination.History.route) { HistoryScreen(container = container) }
             composable(KuramaDestination.FailedQueue.route) {
@@ -527,11 +551,27 @@ fun KuramaApp(
             composable(KuramaDestination.Stats.route) { StatsScreen(container = container) }
             composable(KuramaDestination.Logs.route) { LogsScreen(container = container) }
             composable(KuramaDestination.Settings.route) {
-                SettingsScreen(container = container, onNavigate = { navigate(it) })
+                SettingsScreen(
+                    container = container,
+                    onNavigate = { navigate(it) },
+                    updateState = updateState,
+                    onCheckUpdate = updateViewModel::checkManually,
+                    onAutoUpdateChange = updateViewModel::setAutoUpdateCheck
+                )
             }
             composable(KuramaDestination.About.route) {
                 AboutScreen(logFilePath = container.logRepository.logFilePath)
             }
         }
+    }
+
+    val availableRelease = updateState.latest
+    if (availableRelease != null && updateState.showDialog) {
+        UpdateAvailableDialog(
+            release = availableRelease,
+            state = updateState,
+            onInstall = updateViewModel::installUpdate,
+            onDismiss = updateViewModel::dismissDialog
+        )
     }
 }
