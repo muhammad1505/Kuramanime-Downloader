@@ -38,7 +38,7 @@ Diambil dari `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts`
 | Room | 2.8.5 |
 | DataStore | 1.3.0 |
 | Navigation Compose | 2.9.8 |
-| versionCode / versionName | 2 / 0.1.1 |
+| versionCode / versionName | 2 / 0.1.0 |
 | Branch CI | `main` |
 
 Build release memakai R8 + resource shrinking (`app/build.gradle.kts`). Debug memakai suffix `applicationIdSuffix ".debug"`.

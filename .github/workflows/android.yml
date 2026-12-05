@@ -144,9 +144,9 @@ jobs:
       - name: Verifikasi signature dan siapkan artefak
         id: artefak
         env:
-          TAG: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
           VERSION: ${{ steps.versi.outputs.version }}
-          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
@@ -156,7 +156,12 @@ jobs:
           fi
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           "$BT/apksigner" verify --print-certs "$APK"
-          LABEL="${TAG:-v$VERSION}"
+          # Build validasi (workflow_dispatch) tidak punya tag; pakai versi aplikasi.
+          if [[ "$REF" == refs/tags/v* ]]; then
+            LABEL="$REF_NAME"
+          else
+            LABEL="v$VERSION"
+          fi
           mkdir -p dist
           cp "$APK" "dist/kuramanime-dl-${LABEL}.apk"
           (cd dist && sha256sum "kuramanime-dl-${LABEL}.apk" > SHA256SUMS)

@@ -93,9 +93,9 @@ android/app/src/main/java/com/kuramanime/downloader/
 
 Rilis terbaru berada di bagian paling bawah.
 
-## Rilis 0.1.1
+## Rilis 0.1.0
 
-Rilis pertama yang dipublikasikan sebagai APK bertanda tangan.
+Rilis pertama Kuramanime Downloader, dibagikan sebagai APK bertanda tangan.
 
 - Episode berikutnya langsung diputar dengan server dan kualitas yang sama,
   tanpa kembali ke halaman tautan unduhan.
