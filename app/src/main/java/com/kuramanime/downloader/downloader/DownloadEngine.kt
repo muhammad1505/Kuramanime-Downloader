@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -213,6 +214,7 @@ class DownloadEngine(
         val triedUrls = mutableSetOf(entity.url)
         try {
             var switches = 0
+            var transientRetries = 0
             while (true) {
                 try {
                     val result = transfer(entity, fileName, effectiveFolder(entity))
@@ -238,6 +240,19 @@ class DownloadEngine(
                     recordFailure(entity, fileName, error)
                     return
                 } catch (error: Exception) {
+                    // Putus jaringan sesaat bukan alasan membuang berkas parsial
+                    // dan pindah mirror. Ulangi tautan yang sama agar resume HTTP
+                    // Range melanjutkan unduhan dari posisi terakhir.
+                    if (error is IOException && transientRetries < MAX_TRANSIENT_RETRIES) {
+                        transientRetries++
+                        logger.warn(
+                            TAG,
+                            "Unduhan $fileName terputus (${error.message}), " +
+                                "mencoba ulang tautan yang sama"
+                        )
+                        delay(TRANSIENT_RETRY_DELAY_MS * transientRetries)
+                        continue
+                    }
                     val alternative = if (switches < MAX_MIRROR_SWITCHES) {
                         alternativeMirror(entity, fileName, triedUrls)
                     } else {
@@ -248,6 +263,7 @@ class DownloadEngine(
                         return
                     }
                     switches++
+                    transientRetries = 0
                     triedUrls += alternative.url.orEmpty()
                     logger.warn(
                         TAG,
@@ -460,6 +476,8 @@ class DownloadEngine(
         const val PROGRESS_INTERVAL_MS = 500L
         const val MAX_RANGE_ATTEMPTS = 2
         const val MAX_MIRROR_SWITCHES = 2
+        const val MAX_TRANSIENT_RETRIES = 1
+        const val TRANSIENT_RETRY_DELAY_MS = 1_500L
         const val HTTP_PARTIAL_CONTENT = 206
         const val HTTP_RANGE_NOT_SATISFIABLE = 416
         const val SITE_REFERER = "https://kuramanime.com/"

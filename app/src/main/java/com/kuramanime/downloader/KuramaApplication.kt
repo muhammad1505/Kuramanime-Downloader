@@ -3,9 +3,12 @@ package com.kuramanime.downloader
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
 import com.kuramanime.downloader.ui.screens.player.CinemaDnd
 import com.kuramanime.downloader.work.SubscriptionCheckWorker
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,9 +71,31 @@ class KuramaApplication : Application(), ImageLoaderFactory {
             }
             .build()
 
+        // Batasi cache gambar supaya RAM dan penyimpanan tetap wajar di
+        // perangkat 4 GB. Coil secara bawaan memakai persentase ruang yang
+        // bisa membesar mengikuti kapasitas penyimpanan perangkat.
+        val memoryCacheBytes = (Runtime.getRuntime().maxMemory() / 5)
+            .coerceAtMost(MAX_MEMORY_CACHE_BYTES)
         return ImageLoader.Builder(this)
             .okHttpClient(client)
             .crossfade(true)
+            .memoryCache {
+                MemoryCache.Builder(this@KuramaApplication)
+                    .maxSizeBytes(memoryCacheBytes)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(File(this@KuramaApplication.cacheDir, IMAGE_CACHE_DIR))
+                    .maxSizeBytes(MAX_DISK_CACHE_BYTES)
+                    .build()
+            }
             .build()
+    }
+
+    private companion object {
+        const val IMAGE_CACHE_DIR = "image_cache"
+        const val MAX_MEMORY_CACHE_BYTES = 32L * 1024 * 1024
+        const val MAX_DISK_CACHE_BYTES = 100L * 1024 * 1024
     }
 }

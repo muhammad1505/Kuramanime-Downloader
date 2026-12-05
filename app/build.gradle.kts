@@ -22,6 +22,9 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+        // Antarmuka hanya berbahasa Indonesia; resource bahasa lain dari
+        // pustaka tidak perlu ikut masuk ke APK.
+        resourceConfigurations += listOf("in", "id")
     }
 
     buildTypes {
@@ -48,6 +51,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    dependenciesInfo {
+        // Metadata dependensi tidak dipakai saat aplikasi berjalan.
+        includeInApk = false
+        includeInBundle = false
     }
 
     packaging {

@@ -7,6 +7,7 @@ import java.net.CookiePolicy
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -92,14 +93,29 @@ class KuramaHttpClient(
         var lastError: Throwable? = null
 
         for (url in candidates(pathOrUrl)) {
-            try {
-                val page = execute(url, referer, headers)
-                rememberSiteBase(page.finalUrl)
-                return page
-            } catch (error: SiteException) {
-                lastError = error
-            } catch (error: IOException) {
-                lastError = error
+            // Gangguan jaringan sesaat cukup diulang ke alamat yang sama; bila
+            // tetap gagal baru pindah ke domain cadangan.
+            var attempt = 0
+            while (true) {
+                try {
+                    val page = execute(url, referer, headers)
+                    rememberSiteBase(page.finalUrl)
+                    return page
+                } catch (error: SiteException) {
+                    lastError = error
+                    break
+                } catch (error: IOException) {
+                    lastError = error
+                    if (attempt >= MAX_IO_RETRIES) {
+                        break
+                    }
+                    attempt++
+                    logger?.warn(
+                        TAG,
+                        "GET $url gagal (${error.message}), ulangi $attempt/$MAX_IO_RETRIES"
+                    )
+                    delay(RETRY_DELAY_MS * attempt)
+                }
             }
         }
 
@@ -324,6 +340,8 @@ class KuramaHttpClient(
         const val DEFAULT_BASE = "https://kuramanime.com"
         const val HOST_KEYWORD = "kuramanime"
         const val MAX_POST_REDIRECTS = 3
+        const val MAX_IO_RETRIES = 1
+        const val RETRY_DELAY_MS = 350L
         const val CONNECTION_MESSAGE = "Tidak dapat terhubung ke situs sumber."
 
         const val ACCEPT_HTML =

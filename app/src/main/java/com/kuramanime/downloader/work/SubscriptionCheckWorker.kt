@@ -1,6 +1,7 @@
 package com.kuramanime.downloader.work
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -41,6 +42,7 @@ class SubscriptionCheckWorker(
     companion object {
         private const val TAG = "Worker"
         private const val UNIQUE_WORK = "subscription-check"
+        private const val BACKOFF_MINUTES = 10L
 
         /**
          * Aman dipanggil berulang; jadwal lama diperbarui, bukan digandakan.
@@ -54,7 +56,15 @@ class SubscriptionCheckWorker(
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
+                        // Pengecekan ditunda saat baterai lemah agar tidak ikut
+                        // menghabiskan sisa daya hanya untuk membaca halaman.
+                        .setRequiresBatteryNotLow(true)
                         .build()
+                )
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL,
+                    BACKOFF_MINUTES,
+                    TimeUnit.MINUTES
                 )
                 .build()
 
