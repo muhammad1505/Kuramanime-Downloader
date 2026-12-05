@@ -46,7 +46,11 @@ class DownloadsViewModel(
 
     fun cancel(id: Long) = repository.cancel(id)
 
-    fun remove(id: Long) = repository.remove(id)
+    fun remove(id: Long) {
+        viewModelScope.launch {
+            repository.remove(id)
+        }
+    }
 
     /** Mencari URI berkas selesai agar bisa langsung diputar dari daftar unduhan. */
     fun resolveUri(download: DownloadEntity, onResult: (String?) -> Unit) {
