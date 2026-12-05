@@ -549,4 +549,22 @@
     <string name="notification_new_episode_more">%1$d episode baru sejak pemeriksaan terakhir.</string>
     <string name="notification_new_episode_open">Ketuk untuk membuka tautan episode.</string>
     <string name="notification_new_episodes_queued">%1$d episode masuk antrean unduhan.</string>
+    <string name="permission_allow">Izinkan</string>
+    <string name="permission_later">Nanti</string>
+    <string name="permission_skip_download">Unduh tanpa izin</string>
+    <string name="permission_open_settings">Buka pengaturan</string>
+
+    <string name="permission_media_title">Akses video lama</string>
+    <string name="permission_media_body">Kuramanime hanya bisa menampilkan video yang diunduh instalasi sebelumnya setelah Anda mengizinkan akses baca video. Video dari instalasi ini tetap tampil tanpa izin.</string>
+    <string name="media_access_body">Video dari instalasi sebelumnya belum tentu tampil. Beri izin baca agar semuanya masuk pustaka.</string>
+
+    <string name="permission_notification_title">Notifikasi unduhan</string>
+    <string name="permission_notification_body">Notifikasi menampilkan progres unduhan dan info episode baru. Tanpa izin ini unduhan tetap berjalan, hanya progresnya tidak muncul di panel notifikasi.</string>
+
+    <string name="permission_storage_title">Akses penyimpanan</string>
+    <string name="permission_storage_body">Pada Android 8–9 izin ini dibutuhkan agar video tersimpan di folder Download/Kuramanime. Tanpa izin, video disimpan di folder aplikasi.</string>
+    <string name="permission_screenshot_body">Izin penyimpanan dibutuhkan agar tangkapan layar bisa disimpan ke galeri pada Android 8–9.</string>
+
+    <string name="permission_dnd_title">Akses Jangan Ganggu</string>
+    <string name="permission_dnd_body">Akses ini dibuka lewat pengaturan sistem agar notifikasi bisa dibisukan selama menonton. Anda bisa mencabutnya kapan saja.</string>
 </resources>

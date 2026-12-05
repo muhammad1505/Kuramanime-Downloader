@@ -115,3 +115,14 @@ Rilis pertama Kuramanime Downloader, dibagikan sebagai APK bertanda tangan.
   Android 10 ke atas tetap memakai MediaStore.
 - Catatan: peringatan Play Protect tidak bisa dijamin hilang untuk APK yang
   dipasang di luar Play Store. Perubahan ini menghapus pemicu utamanya.
+
+## Rilis 0.1.2
+
+- Aplikasi tidak lagi meminta izin apa pun saat dibuka. Notifikasi unduhan,
+  akses video lama, tangkapan layar, dan Jangan Ganggu baru diajukan setelah
+  Anda menyetujui dialog penjelasan di dalam aplikasi.
+- Penolakan izin tidak memblokir fitur utama: unduhan tetap berjalan (tanpa
+  notifikasi progres) dan video baru tetap tersimpan.
+- Peringatan "aplikasi berbahaya" dari Play Protect tetap tidak bisa dijamin
+  hilang untuk APK di luar Play Store, tetapi permintaan izin otomatis yang
+  sering memicunya sudah dihilangkan.

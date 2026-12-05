@@ -59,6 +59,7 @@ import com.kuramanime.downloader.data.local.entity.WatchProgressEntity
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.InitialThumb
 import com.kuramanime.downloader.ui.components.LoadingScreen
+import com.kuramanime.downloader.ui.components.PermissionPrompt
 import com.kuramanime.downloader.ui.components.PosterImage
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
 import com.kuramanime.downloader.util.formatEpisode
@@ -78,19 +79,28 @@ fun MediaScreen(
     var missingFile by remember { mutableStateOf<DownloadEntity?>(null) }
 
     // Android hanya mengizinkan aplikasi membaca baris MediaStore milik instalasi
-    // sebelumnya lewat izin media. Minta sekali saat layar dibuka supaya berkas
-    // lama langsung muncul tanpa memilih folder manual. Cara ini sama dengan menu
-    // Koleksi di SamehadakuDL.
-    val readPermission = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
-            Manifest.permission.READ_MEDIA_VIDEO
-        Build.VERSION.SDK_INT == Build.VERSION_CODES.Q ->
-            Manifest.permission.WRITE_EXTERNAL_STORAGE
-        else -> Manifest.permission.READ_EXTERNAL_STORAGE
+    // sebelumnya lewat izin media. Izin tidak diminta otomatis saat layar dibuka:
+    // banner dan dialog konfirmasi membuat pengguna yang memutuskan.
+    val readPermission = remember {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                Manifest.permission.READ_MEDIA_VIDEO
+            Build.VERSION.SDK_INT == Build.VERSION_CODES.Q ->
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            else -> Manifest.permission.READ_EXTERNAL_STORAGE
+        }
     }
+    var readGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, readPermission) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var showReadPrompt by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        readGranted = granted
         if (!granted) {
             container.logger.warn(
                 "Media",
@@ -104,11 +114,6 @@ fun MediaScreen(
         // Pindai ulang setiap kali layar dibuka agar berkas baru atau berkas yang
         // sudah dihapus tidak tertinggal di daftar lama.
         viewModel.rescanFolder()
-        val granted = ContextCompat.checkSelfPermission(context, readPermission) ==
-            PackageManager.PERMISSION_GRANTED
-        if (!granted) {
-            permissionLauncher.launch(readPermission)
-        }
     }
 
     // Pilih folder manual hanya dipakai sebagai jalan terakhir saat berkas unduhan
@@ -137,6 +142,8 @@ fun MediaScreen(
         error != null -> ErrorScreen(message = error)
         else -> MediaContent(
             state = state,
+            needsReadAccess = !readGranted,
+            onRequestReadAccess = { showReadPrompt = true },
             onPlay = { download ->
                 viewModel.resolveUri(download) { uri ->
                     if (uri != null) {
@@ -150,6 +157,18 @@ fun MediaScreen(
             onDelete = viewModel::deleteVideo,
             onDeleteFolderVideo = viewModel::deleteFolderVideo,
             onContinueWatching = onContinueWatching
+        )
+    }
+
+    if (showReadPrompt) {
+        PermissionPrompt(
+            title = stringResource(R.string.permission_media_title),
+            message = stringResource(R.string.permission_media_body),
+            onConfirm = {
+                showReadPrompt = false
+                permissionLauncher.launch(readPermission)
+            },
+            onDismiss = { showReadPrompt = false }
         )
     }
 
@@ -202,6 +221,8 @@ fun MediaScreen(
 @Composable
 private fun MediaContent(
     state: MediaUiState,
+    needsReadAccess: Boolean,
+    onRequestReadAccess: () -> Unit,
     onPlay: (DownloadEntity) -> Unit,
     onPlayFile: (String, String, String?, Long) -> Unit,
     onDelete: (Long) -> Unit,
@@ -218,6 +239,12 @@ private fun MediaContent(
     ) {
         item {
             MediaSummary(videoCount = state.videoCount, totalBytes = state.totalBytes)
+        }
+
+        if (needsReadAccess) {
+            item {
+                MediaAccessBanner(onAllow = onRequestReadAccess)
+            }
         }
 
         if (state.continueWatching.isNotEmpty()) {
@@ -385,6 +412,37 @@ private fun MediaSummary(videoCount: Int, totalBytes: Long) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaAccessBanner(onAllow: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.permission_media_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = stringResource(R.string.media_access_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = onAllow) {
+                Text(stringResource(R.string.permission_allow))
             }
         }
     }

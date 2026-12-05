@@ -121,6 +121,7 @@ import com.kuramanime.downloader.data.repository.AnimeRepository
 import com.kuramanime.downloader.data.repository.WatchProgressRepository
 import com.kuramanime.downloader.data.smartstorage.SmartStorageManager
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
+import com.kuramanime.downloader.ui.components.PermissionPrompt
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.LoadingScreen
 import com.kuramanime.downloader.ui.components.PosterImage
@@ -398,6 +399,10 @@ private fun PlayerContent(
     var dndActive by remember { mutableStateOf(dnd.isActive()) }
     var screenshotToken by remember { mutableIntStateOf(0) }
     var screenshotSaving by remember { mutableStateOf(false) }
+    // Dialog konfirmasi ditampilkan lebih dulu; dialog izin sistem baru dibuka
+    // setelah pengguna menyetujui.
+    var pendingScreenshotPermission by remember { mutableStateOf(false) }
+    var pendingDndAccess by remember { mutableStateOf(false) }
     var episodes by remember { mutableStateOf<List<AnimeEpisode>>(emptyList()) }
     var episodesLoading by remember { mutableStateOf(animeUrl.isNotBlank()) }
     var episodesFailed by remember { mutableStateOf(false) }
@@ -487,12 +492,7 @@ private fun PlayerContent(
             return
         }
         if (!dnd.hasAccess()) {
-            dnd.requestAccess()
-            showBanner(
-                R.drawable.ic_bell,
-                context.getString(R.string.player_dnd_permission),
-                context.getString(R.string.player_dnd_permission_note)
-            )
+            pendingDndAccess = true
             return
         }
         if (dnd.activate()) {
@@ -652,7 +652,7 @@ private fun PlayerContent(
                 Manifest.permission.WRITE_EXTERNAL_STORAGE
             ) != PackageManager.PERMISSION_GRANTED
         if (needsLegacyPermission) {
-            screenshotPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            pendingScreenshotPermission = true
         } else {
             screenshotToken++
         }
@@ -1565,6 +1565,36 @@ private fun PlayerContent(
                             controlsVisible = false
                             panelOpen = false
                         }
+                    )
+                }
+
+                if (pendingScreenshotPermission) {
+                    PermissionPrompt(
+                        title = stringResource(R.string.permission_storage_title),
+                        message = stringResource(R.string.permission_screenshot_body),
+                        onConfirm = {
+                            pendingScreenshotPermission = false
+                            screenshotPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        },
+                        onDismiss = { pendingScreenshotPermission = false }
+                    )
+                }
+
+                if (pendingDndAccess) {
+                    PermissionPrompt(
+                        title = stringResource(R.string.permission_dnd_title),
+                        message = stringResource(R.string.permission_dnd_body),
+                        confirmLabel = stringResource(R.string.permission_open_settings),
+                        onConfirm = {
+                            pendingDndAccess = false
+                            dnd.requestAccess()
+                            showBanner(
+                                R.drawable.ic_bell,
+                                context.getString(R.string.player_dnd_permission),
+                                context.getString(R.string.player_dnd_permission_note)
+                            )
+                        },
+                        onDismiss = { pendingDndAccess = false }
                     )
                 }
 

@@ -1,9 +1,14 @@
 package com.kuramanime.downloader.ui.screens.episode
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuramanime.downloader.AppContainer
@@ -46,6 +55,7 @@ import com.kuramanime.downloader.data.remote.EpisodeMirror
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.InitialThumb
+import com.kuramanime.downloader.ui.components.PermissionPrompt
 import com.kuramanime.downloader.ui.components.PosterImage
 import com.kuramanime.downloader.ui.components.StageNote
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
@@ -81,6 +91,26 @@ fun EpisodeLinksScreen(
     val error = state.error
     val autoPlayMirror = state.autoPlayMirror
 
+    // Izin unduhan bersifat opsional dan hanya diajukan setelah pengguna
+    // menyetujui dialog penjelasan, bukan otomatis saat aplikasi dibuka.
+    var pendingDownload by remember { mutableStateOf<EpisodeMirror?>(null) }
+    var pendingPermission by remember { mutableStateOf<String?>(null) }
+
+    fun queueDownload(mirror: EpisodeMirror) {
+        viewModel.download(mirror)
+        Toast.makeText(context, queuedMessage, Toast.LENGTH_SHORT).show()
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        // Penolakan tidak membatalkan unduhan: notifikasi hanya informatif dan
+        // Android 8–9 otomatis memakai folder aplikasi sebagai cadangan.
+        pendingDownload?.let(::queueDownload)
+        pendingDownload = null
+        pendingPermission = null
+    }
+
     // Episode berikutnya langsung diputar tanpa menunggu pengguna memilih
     // ulang mirror. Penanda dikonsumsi dulu agar kembali dari pemutar tidak
     // memicu pemutaran berulang.
@@ -114,12 +144,55 @@ fun EpisodeLinksScreen(
             canPlay = container.mediaResolver::canPlay,
             onPlay = onPlay,
             onDownload = { mirror ->
-                viewModel.download(mirror)
-                Toast.makeText(context, queuedMessage, Toast.LENGTH_SHORT).show()
+                val missing = missingDownloadPermission(context)
+                if (missing == null) {
+                    queueDownload(mirror)
+                } else {
+                    pendingDownload = mirror
+                    pendingPermission = missing
+                }
             },
             onCopy = { url -> copyLink(context, url) }
         )
     }
+
+    pendingPermission?.let { permission ->
+        val notification = permission == Manifest.permission.POST_NOTIFICATIONS
+        PermissionPrompt(
+            title = stringResource(
+                if (notification) R.string.permission_notification_title
+                else R.string.permission_storage_title
+            ),
+            message = stringResource(
+                if (notification) R.string.permission_notification_body
+                else R.string.permission_storage_body
+            ),
+            dismissLabel = stringResource(R.string.permission_skip_download),
+            onConfirm = { permissionLauncher.launch(permission) },
+            onDismiss = {
+                pendingPermission = null
+                pendingDownload?.let(::queueDownload)
+                pendingDownload = null
+            }
+        )
+    }
+}
+
+/** Izin opsional yang belum diberikan sebelum mengunduh; null bila tidak perlu. */
+private fun missingDownloadPermission(context: Context): String? = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) != PackageManager.PERMISSION_GRANTED -> Manifest.permission.POST_NOTIFICATIONS
+
+    Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) != PackageManager.PERMISSION_GRANTED -> Manifest.permission.WRITE_EXTERNAL_STORAGE
+
+    else -> null
 }
 
 /**
