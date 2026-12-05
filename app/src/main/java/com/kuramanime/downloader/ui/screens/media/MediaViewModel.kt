@@ -35,9 +35,6 @@ data class MediaFolderVideo(
     val title: String
         get() = folderName ?: name.substringBeforeLast('.')
 
-    /** Kunci unik berkas: judul folder + nama berkas. */
-    val key: String
-        get() = normalizeMediaKey(folderName, name)
 }
 
 /** Nama judul dinormalisasi supaya catatan unduhan dan nama folder saling cocok. */
@@ -98,7 +95,7 @@ class MediaViewModel(
         // Berkas yang sudah punya catatan unduhan tidak ditampilkan dua kali.
         val scanned = folder
             .filterNot { video ->
-                video.key in recordedKeys ||
+                normalizeMediaKey(video.folderName, video.name) in recordedKeys ||
                     (video.folderName == null &&
                         recordedNames.any { it.equals(video.name, ignoreCase = true) })
             }
