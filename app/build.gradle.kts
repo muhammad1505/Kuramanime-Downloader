@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -15,8 +16,8 @@ android {
         applicationId = "com.kuramanime.downloader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -27,6 +28,29 @@ android {
         resourceConfigurations += listOf("in", "id")
     }
 
+    // Kunci rilis dibaca dari keystore.properties di root repo (tidak pernah
+    // di-commit). CI menulis berkas ini dari secret sebelum build release.
+    val keystoreProperties = Properties().apply {
+        val file = rootProject.file("keystore.properties")
+        if (file.isFile) {
+            file.inputStream().use { load(it) }
+        }
+    }
+    val releaseStoreFile = keystoreProperties.getProperty("storeFile")
+        ?.let { rootProject.file(it) }
+        ?.takeIf { it.isFile }
+
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -34,6 +58,9 @@ android {
             isMinifyEnabled = false
         }
         release {
+            // Tanpa keystore.properties build tetap jalan (APK unsigned) supaya
+            // fork tanpa secret bisa build; job rilis memverifikasi signature.
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

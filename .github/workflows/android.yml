@@ -3,9 +3,15 @@ name: Android CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Build APK release bertanda tangan"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +23,8 @@ concurrency:
 jobs:
   build:
     name: Build debug dan unit test
+    # Tag dilewati: CI pada tag hanya membangun rilis.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && (github.event_name != 'workflow_dispatch' || inputs.release != true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -51,3 +59,145 @@ jobs:
 
       - name: Unit test
         run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+  release:
+    name: Build release bertanda tangan
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release == true) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Siapkan JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Siapkan Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0"
+
+      - name: Siapkan Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Baca versi aplikasi
+        id: versi
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          CODE=$(grep -m1 'versionCode = ' app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          if [ -z "$VERSION" ] || [ -z "$CODE" ]; then
+            echo "versionName/versionCode tidak terbaca dari app/build.gradle.kts." >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Versi aplikasi: $VERSION ($CODE)"
+
+      - name: Guard tag dan changelog
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.versi.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "Tag $TAG tidak sama dengan versionName $VERSION." >&2
+            exit 1
+          fi
+          if ! grep -q "^## Rilis $VERSION\$" README.md; then
+            echo "README.md tidak memuat heading '## Rilis $VERSION'." >&2
+            exit 1
+          fi
+          echo "Guard rilis lolos untuk $TAG."
+
+      - name: Siapkan keystore rilis
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "Secret KEYSTORE_BASE64 belum diisi." >&2
+            exit 1
+          fi
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore/release.jks
+          {
+            echo "storeFile=keystore/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Build APK release
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Verifikasi signature dan siapkan artefak
+        id: artefak
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.versi.outputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "APK release tidak ditemukan." >&2
+            exit 1
+          fi
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BT/apksigner" verify --print-certs "$APK"
+          LABEL="${TAG:-v$VERSION}"
+          mkdir -p dist
+          cp "$APK" "dist/kuramanime-dl-${LABEL}.apk"
+          (cd dist && sha256sum "kuramanime-dl-${LABEL}.apk" > SHA256SUMS)
+          (cd dist && sha256sum -c SHA256SUMS)
+          echo "label=$LABEL" >> "$GITHUB_OUTPUT"
+          ls -l dist
+          stat -c 'Ukuran APK: %s byte' "dist/kuramanime-dl-${LABEL}.apk"
+
+      - name: Unggah artefak rilis
+        uses: actions/upload-artifact@v4
+        with:
+          name: kuramanime-release-apk
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Ambil catatan rilis dari README
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          VERSION: ${{ steps.versi.outputs.version }}
+        run: |
+          set -euo pipefail
+          awk -v heading="## Rilis $VERSION" '
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' README.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Catatan rilis kosong." >&2
+            exit 1
+          fi
+
+      - name: Publikasikan rilis GitHub
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.versi.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" dist/* \
+            --title "Kuramanime Downloader $VERSION" \
+            --notes-file release-notes.md \
+            --verify-tag

@@ -38,7 +38,7 @@ Diambil dari `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts`
 | Room | 2.8.5 |
 | DataStore | 1.3.0 |
 | Navigation Compose | 2.9.8 |
-| versionCode / versionName | 1 / 0.1.0 |
+| versionCode / versionName | 2 / 0.1.1 |
 | Branch CI | `main` |
 
 Build release memakai R8 + resource shrinking (`app/build.gradle.kts`). Debug memakai suffix `applicationIdSuffix ".debug"`.
@@ -102,7 +102,7 @@ Sebelum mengubah kode:
 4. Periksa `git status` dan `git log -5` **jika** working copy benar-benar berupa repo Git. Pada working copy yang diberikan ke agent, folder `.git` bisa tidak tersedia; jangan mengarang branch, hash, atau status.
 5. Pahami pola layar/ViewModel/Repository yang sudah ada.
 
-`README.md` belum ada di repo. Bila dibuat, wajib memuat changelog dan tidak boleh mengklaim fitur yang belum selesai.
+`README.md` memuat dokumentasi singkat dan changelog. Setiap rilis wajib punya heading persis `## Rilis <versi>` di sana; job rilis mengambil catatan rilis dari section itu. Jangan mengklaim fitur yang belum selesai.
 
 ---
 
@@ -203,6 +203,11 @@ Jangan mengganti versi Kotlin/AGP/Gradle/SDK/library utama tanpa alasan jelas da
 - Release harus signed dengan mekanisme aman; jangan publikasikan APK unsigned sebagai release final.
 - Jangan membuat tag release sebelum workflow pada commit yang sama hijau.
 - Setelah build release, periksa ukuran APK dan DEX.
+- Signing build membaca `keystore.properties` di root repo (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Berkas itu dan `keystore/*.jks` tidak boleh di-commit.
+- CI mengisi keempat nilai dari secret `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Jangan pernah menampilkan isi secret di log atau jawaban.
+- Tag `v<versi>` menjalankan job rilis: guard `versionName` == tag == heading README, verifikasi signature APK, lalu publikasi `kuramanime-dl-v<versi>.apk` dan `SHA256SUMS`.
+- Validasi build signed tanpa tag: `gh workflow run "Android CI" --ref main -f release=true`.
+- Tag push melewati job test; pastikan test hijau di `main` untuk commit yang sama sebelum tag.
 
 ## 15. Tahap pengembangan
 
