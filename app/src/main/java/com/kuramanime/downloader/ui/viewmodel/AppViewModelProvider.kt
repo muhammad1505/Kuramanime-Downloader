@@ -65,16 +65,23 @@ object AppViewModelProvider {
         episodeUrl: String,
         animeTitle: String,
         episodeNumber: Int,
-        posterUrl: String? = null
+        posterUrl: String? = null,
+        autoPlay: Boolean = false,
+        preferredQuality: String = "",
+        preferredMirror: String = ""
     ): ViewModelProvider.Factory = viewModelFactory {
         initializer {
             EpisodeLinksViewModel(
                 repository = container.animeRepository,
                 downloads = container.downloadRepository,
+                resolver = container.mediaResolver,
                 animeTitle = animeTitle.ifBlank { episodeUrl },
                 episodeNumber = episodeNumber,
                 episodeUrl = episodeUrl,
-                posterUrl = posterUrl
+                posterUrl = posterUrl,
+                autoPlay = autoPlay,
+                preferredQuality = preferredQuality,
+                preferredMirror = preferredMirror
             )
         }
     }

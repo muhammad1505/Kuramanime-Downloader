@@ -96,6 +96,23 @@ class DownloadRepository(
         downloadDao.deleteByStatus(DownloadStatus.FAILED)
     }
 
+    /**
+     * Menghapus baris unduhan selesai yang lebih tua dari [hours]. Berkas video
+     * tidak ikut dihapus dan tetap bisa dibuka dari tab Media.
+     */
+    suspend fun applyRetention(hours: Int, now: Long = System.currentTimeMillis()): Int {
+        if (hours <= 0) return 0
+        val cutoff = now - hours * HOUR_MILLIS
+        if (cutoff <= 0L) return 0
+        return downloadDao.deleteOlderThan(DownloadStatus.COMPLETED, cutoff)
+    }
+
+    /** Menghapus catatan selesai setelah berkasnya dibersihkan Smart Storage. */
+    suspend fun deleteCompletedByFileName(fileName: String): Int {
+        if (fileName.isBlank()) return 0
+        return downloadDao.deleteByFileName(DownloadStatus.COMPLETED, fileName)
+    }
+
     private suspend fun buildFileName(request: DownloadRequest): String {
         val episodePart = request.episode
             ?.let { " - Episode ${formatEpisodeNumber(it)}" }
@@ -139,6 +156,7 @@ class DownloadRepository(
     private companion object {
         const val MAX_NAME_LENGTH = 100
         const val MAX_NAME_TRIES = 50
+        const val HOUR_MILLIS = 60L * 60L * 1000L
         val ACTIVE_STATUSES = listOf(
             DownloadStatus.PENDING,
             DownloadStatus.DOWNLOADING,

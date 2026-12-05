@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +72,7 @@ import com.kuramanime.downloader.ui.screens.stats.StatsScreen
 import com.kuramanime.downloader.ui.screens.subscriptions.SubscriptionsScreen
 import com.kuramanime.downloader.ui.screens.update.UpdateViewModel
 import com.kuramanime.downloader.ui.viewmodel.AppViewModelProvider
+import kotlinx.coroutines.launch
 
 private val BRAND_LOGO_SIZE = 38.dp
 
@@ -82,6 +84,7 @@ fun KuramaApp(
     onPendingEpisodeHandled: () -> Unit = {}
 ) {
     val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
     val updateViewModel: UpdateViewModel = viewModel(
         factory = AppViewModelProvider.update(container)
     )
@@ -126,7 +129,10 @@ fun KuramaApp(
         animeTitle: String,
         episodeNumber: Int,
         posterUrl: String? = null,
-        animeUrl: String? = null
+        animeUrl: String? = null,
+        autoPlay: Boolean = false,
+        preferredQuality: String = "",
+        preferredMirror: String = ""
     ) {
         navController.navigate(
             "episode?url=${Uri.encode(episodeUrl)}" +
@@ -136,7 +142,10 @@ fun KuramaApp(
                     ?: "") +
                 (animeUrl?.takeIf { it.isNotBlank() }
                     ?.let { "&anime=${Uri.encode(it)}" }
-                    ?: "")
+                    ?: "") +
+                "&autoplay=${if (autoPlay) 1 else 0}" +
+                "&quality=${Uri.encode(preferredQuality)}" +
+                "&mirror=${Uri.encode(preferredMirror)}"
         ) {
             launchSingleTop = true
         }
@@ -151,8 +160,16 @@ fun KuramaApp(
         posterUrl: String? = null,
         animeUrl: String? = null,
         isLocal: Boolean = false,
-        fileSizeBytes: Long = 0L
+        fileSizeBytes: Long = 0L,
+        mirrorLabel: String = "",
+        downloadId: Long = 0L,
+        replaceCurrentPlayer: Boolean = false
     ) {
+        // Ingat server yang dipakai agar melanjutkan tontonan dan episode
+        // berikutnya tidak perlu memilih mirror lagi.
+        if (!isLocal && resumeKey.isNotBlank()) {
+            container.playbackSources.saveAsync(resumeKey, url, quality, mirrorLabel)
+        }
         navController.navigate(
             "player?url=${Uri.encode(url)}" +
                 "&title=${Uri.encode(animeTitle)}" +
@@ -162,8 +179,13 @@ fun KuramaApp(
                 "&poster=${Uri.encode(posterUrl.orEmpty())}" +
                 "&anime=${Uri.encode(animeUrl.orEmpty())}" +
                 "&local=${if (isLocal) 1 else 0}" +
-                "&size=$fileSizeBytes"
+                "&size=$fileSizeBytes" +
+                "&mirror=${Uri.encode(mirrorLabel)}" +
+                "&download=$downloadId"
         ) {
+            if (replaceCurrentPlayer) {
+                popUpTo(KuramaDestination.Player.route) { inclusive = true }
+            }
             launchSingleTop = true
         }
     }
@@ -188,13 +210,31 @@ fun KuramaApp(
             // daftar episode di pemutar tetap terisi saat melanjutkan tontonan.
             val derivedAnimeUrl = uri.substringBefore("/episode/", "")
                 .takeIf { it.isNotBlank() && it != uri }
-            openEpisode(
-                episodeUrl = uri,
-                animeTitle = progress.animeTitle,
-                episodeNumber = episodeNumber,
-                posterUrl = progress.posterUrl,
-                animeUrl = derivedAnimeUrl
-            )
+            scope.launch {
+                val source = container.playbackSources.source(uri)
+                if (source != null) {
+                    // Langsung ke pemutar pada posisi tersimpan; halaman tautan
+                    // hanya dibuka bila server terakhir belum pernah tercatat.
+                    openPlayer(
+                        url = source.url,
+                        animeTitle = progress.animeTitle,
+                        episodeNumber = episodeNumber,
+                        quality = source.quality,
+                        resumeKey = uri,
+                        posterUrl = progress.posterUrl,
+                        animeUrl = derivedAnimeUrl,
+                        mirrorLabel = source.mirror
+                    )
+                } else {
+                    openEpisode(
+                        episodeUrl = uri,
+                        animeTitle = progress.animeTitle,
+                        episodeNumber = episodeNumber,
+                        posterUrl = progress.posterUrl,
+                        animeUrl = derivedAnimeUrl
+                    )
+                }
+            }
         }
     }
 
@@ -211,7 +251,8 @@ fun KuramaApp(
             resumeKey = uri,
             posterUrl = download.posterUrl,
             isLocal = true,
-            fileSizeBytes = download.totalBytes ?: 0L
+            fileSizeBytes = download.totalBytes ?: 0L,
+            downloadId = download.id
         )
     }
 
@@ -430,6 +471,18 @@ fun KuramaApp(
                     navArgument("anime") {
                         type = NavType.StringType
                         defaultValue = ""
+                    },
+                    navArgument("autoplay") {
+                        type = NavType.StringType
+                        defaultValue = "0"
+                    },
+                    navArgument("quality") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("mirror") {
+                        type = NavType.StringType
+                        defaultValue = ""
                     }
                 )
             ) { entry ->
@@ -438,12 +491,18 @@ fun KuramaApp(
                 val episodeNumber = entry.arguments?.getString("ep")?.toIntOrNull() ?: 0
                 val posterUrl = entry.arguments?.getString("poster")?.takeIf { it.isNotBlank() }
                 val animeUrl = entry.arguments?.getString("anime")?.takeIf { it.isNotBlank() }
+                val autoPlay = entry.arguments?.getString("autoplay") == "1"
+                val preferredQuality = entry.arguments?.getString("quality").orEmpty()
+                val preferredMirror = entry.arguments?.getString("mirror").orEmpty()
                 EpisodeLinksScreen(
                     container = container,
                     episodeUrl = episodePageUrl,
                     animeTitle = episodeAnimeTitle,
                     episodeNumber = episodeNumber,
                     posterUrl = posterUrl,
+                    autoPlay = autoPlay,
+                    preferredQuality = preferredQuality,
+                    preferredMirror = preferredMirror,
                     onPlay = { mirror ->
                         mirror.url?.let { streamUrl ->
                             openPlayer(
@@ -453,7 +512,9 @@ fun KuramaApp(
                                 quality = mirror.quality,
                                 resumeKey = episodePageUrl,
                                 posterUrl = posterUrl,
-                                animeUrl = animeUrl
+                                animeUrl = animeUrl,
+                                mirrorLabel = mirror.label,
+                                replaceCurrentPlayer = autoPlay
                             )
                         }
                     }
@@ -494,27 +555,55 @@ fun KuramaApp(
                     navArgument("size") {
                         type = NavType.StringType
                         defaultValue = "0"
+                    },
+                    navArgument("mirror") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("download") {
+                        type = NavType.StringType
+                        defaultValue = "0"
                     }
                 )
             ) { entry ->
                 val playerAnimeUrl = entry.arguments?.getString("anime").orEmpty()
+                val playerTitle = entry.arguments?.getString("title").orEmpty()
+                val playerPoster = entry.arguments?.getString("poster").orEmpty()
+                val playerQuality = entry.arguments?.getString("quality").orEmpty()
+                val playerMirror = entry.arguments?.getString("mirror").orEmpty()
                 PlayerScreen(
                     url = entry.arguments?.getString("url").orEmpty(),
-                    title = entry.arguments?.getString("title").orEmpty(),
-                    quality = entry.arguments?.getString("quality").orEmpty(),
+                    title = playerTitle,
+                    quality = playerQuality,
                     resumeKey = entry.arguments?.getString("page").orEmpty(),
                     episodeNumber = entry.arguments?.getString("ep")?.toIntOrNull() ?: 0,
-                    posterUrl = entry.arguments?.getString("poster").orEmpty(),
+                    posterUrl = playerPoster,
                     animeUrl = playerAnimeUrl,
                     isLocal = entry.arguments?.getString("local") == "1",
                     fileSizeBytes = entry.arguments?.getString("size")?.toLongOrNull() ?: 0L,
+                    mirrorLabel = playerMirror,
+                    downloadId = entry.arguments?.getString("download")?.toLongOrNull() ?: 0L,
                     positions = container.playbackPositions,
+                    playbackSources = container.playbackSources,
                     watchProgress = container.watchProgressRepository,
+                    smartStorage = container.smartStorageManager,
                     resolver = container.mediaResolver,
                     animeRepository = container.animeRepository,
                     logger = container.logger,
-                    onOpenEpisode = { episode, title, poster, anime ->
-                        openEpisode(episode.url, title, episode.number, poster, anime)
+                    onPlayEpisode = { episode ->
+                        // Episode berikutnya memakai server dan kualitas yang
+                        // sama; bila tidak tersedia, layar tautan memilih
+                        // server playable tercepat lalu langsung memutar.
+                        openEpisode(
+                            episodeUrl = episode.url,
+                            animeTitle = playerTitle,
+                            episodeNumber = episode.number,
+                            posterUrl = playerPoster.takeIf { it.isNotBlank() },
+                            animeUrl = playerAnimeUrl,
+                            autoPlay = true,
+                            preferredQuality = playerQuality,
+                            preferredMirror = playerMirror
+                        )
                     },
                     onBack = { navController.navigateUp() }
                 )

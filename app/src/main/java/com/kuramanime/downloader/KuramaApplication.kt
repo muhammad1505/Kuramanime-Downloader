@@ -41,6 +41,25 @@ class KuramaApplication : Application(), ImageLoaderFactory {
             runCatching { container.posterBackfill.runOnce() }
                 .onFailure { container.logger.error("App", "Gagal melengkapi sampul lama.", it) }
         }
+        // Retensi riwayat dan Smart Storage dijalankan saat aplikasi dibuka,
+        // lalu diulang begitu pengaturan pembersihan berubah.
+        appScope.launch {
+            container.settingsRepository.settings
+                .map {
+                    Triple(
+                        it.historyRetentionHours,
+                        it.smartStorageEnabled,
+                        it.smartStorageGraceHours
+                    )
+                }
+                .distinctUntilChanged()
+                .collect {
+                    runCatching { container.smartStorageManager.runCleanup() }
+                        .onFailure {
+                            container.logger.error("App", "Pembersihan penyimpanan gagal.", it)
+                        }
+                }
+        }
         // Pemeriksaan episode langganan berjalan saat aplikasi dibuka dan
         // dibatasi intervalnya oleh SubscriptionChecker.
         appScope.launch {

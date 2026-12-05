@@ -28,6 +28,16 @@ interface HistoryDao {
     @Query("DELETE FROM history WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("DELETE FROM history WHERE filePath = :filePath")
+    suspend fun deleteByPath(filePath: String)
+
+    /** Menghapus riwayat lama; berkas video di penyimpanan tidak disentuh. */
+    @Query("DELETE FROM history WHERE downloadedAt < :cutoff")
+    suspend fun deleteOlderThan(cutoff: Long): Int
+
+    @Query("DELETE FROM history WHERE filePath LIKE '%' || :fileName")
+    suspend fun deleteByFileName(fileName: String): Int
+
     @Query("DELETE FROM history")
     suspend fun deleteAll()
 }

@@ -127,6 +127,7 @@
     <string name="episode_links_note">Ketuk ikon putar untuk menonton langsung, ikon unduh untuk memasukkan tautan ke antrean, atau ikon salin untuk menyalin tautan ke papan klip. Ikon putar hanya aktif pada server yang mendukung pemutaran langsung.</string>
     <string name="episode_links_loading_title">Memuat tautan unduhan</string>
     <string name="episode_links_loading_attempt">Percobaan %1$d dari %2$d</string>
+    <string name="episode_links_autoplay_note">Menyiapkan episode berikutnya dengan server yang sama…</string>
     <string name="episode_links_loading_note">Proses ini bisa lebih lama di jaringan lambat. Aplikasi mencoba beberapa kali dulu sebelum menampilkan hasil.</string>
     <string name="episode_links_stage_connecting">Menghubungi situs dan membaca halaman episode…</string>
     <string name="episode_links_stage_token">Meminta token akses dari situs…</string>
@@ -288,8 +289,8 @@
     <string name="downloads_section_queue">Antrean (%1$d)</string>
     <string name="downloads_empty_active_title">Tidak ada unduhan aktif</string>
     <string name="downloads_empty_active_body">Unduhan baru akan muncul di sini setelah dimasukkan ke antrean.</string>
-    <string name="downloads_empty_finished_title">Belum ada unduhan selesai</string>
-    <string name="downloads_empty_finished_body">Unduhan yang selesai atau gagal tampil di tab ini.</string>
+    <string name="downloads_empty_finished_title">Tidak ada unduhan selesai</string>
+    <string name="downloads_empty_finished_body">Unduhan yang selesai atau gagal akan muncul di tab Selesai.</string>
     <string name="download_action_pause">Jeda</string>
     <string name="download_action_resume">Lanjutkan</string>
     <string name="download_action_cancel">Batalkan unduhan</string>
@@ -461,6 +462,20 @@
     <string name="settings_read_error">Gagal membaca pengaturan.</string>
     <string name="settings_write_error">Gagal menyimpan pengaturan.</string>
     <string name="settings_folder_error">Folder tidak dapat diakses.</string>
+    <string name="settings_storage_title">Penyimpanan dan riwayat</string>
+    <string name="settings_history_retention">Hapus riwayat unduhan</string>
+    <string name="settings_history_retention_note">Baris unduhan selesai yang lebih lama dari batas ini dihapus dari daftar Unduhan dan Riwayat. Berkas video tidak ikut dihapus.</string>
+    <string name="settings_history_retention_dialog_title">Hapus riwayat unduhan</string>
+    <string name="settings_history_retention_dialog_note">Pilih umur maksimal riwayat unduhan selesai. Pilih Nonaktif untuk menyimpan semuanya.</string>
+    <string name="settings_retention_off">Nonaktif</string>
+    <string name="settings_retention_hours">%1$d jam</string>
+    <string name="settings_retention_days">%1$d hari</string>
+    <string name="settings_smart_storage">Smart Storage</string>
+    <string name="settings_smart_storage_note">Hapus berkas video yang sudah selesai ditonton setelah masa tenggang. Catatan unduhannya ikut dibersihkan.</string>
+    <string name="settings_smart_grace">Masa tenggang Smart Storage</string>
+    <string name="settings_smart_grace_note">Waktu tunggu setelah video selesai ditonton sebelum boleh dihapus otomatis.</string>
+    <string name="settings_smart_grace_dialog_title">Masa tenggang Smart Storage</string>
+    <string name="settings_smart_grace_dialog_note">Pembersihan berjalan saat aplikasi dibuka. Berkas hanya dihapus jika ukurannya masih sama dengan saat selesai ditonton.</string>
 
     <string name="more_manage_title">Kelola aplikasi</string>
     <string name="more_data_title">Data dan cadangan</string>

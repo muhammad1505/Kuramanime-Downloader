@@ -42,7 +42,14 @@ class SettingsRepository(context: Context) {
                 lastSubscriptionCheck = preferences[Keys.LAST_SUBSCRIPTION_CHECK] ?: 0L,
                 autoUpdateCheck = preferences[Keys.AUTO_UPDATE_CHECK] ?: true,
                 lastUpdateCheck = preferences[Keys.LAST_UPDATE_CHECK] ?: 0L,
-                lastPromptedUpdateVersion = preferences[Keys.LAST_PROMPTED_UPDATE_VERSION]
+                lastPromptedUpdateVersion = preferences[Keys.LAST_PROMPTED_UPDATE_VERSION],
+                historyRetentionHours = SettingsSanitizer.normalizeHistoryRetentionHours(
+                    preferences[Keys.HISTORY_RETENTION_HOURS]
+                ),
+                smartStorageEnabled = preferences[Keys.SMART_STORAGE_ENABLED] ?: false,
+                smartStorageGraceHours = SettingsSanitizer.normalizeSmartGraceHours(
+                    preferences[Keys.SMART_STORAGE_GRACE_HOURS]
+                )
             )
         }
 
@@ -117,6 +124,24 @@ class SettingsRepository(context: Context) {
         }
     }
 
+    suspend fun setHistoryRetentionHours(hours: Int) {
+        dataStore.edit { preferences ->
+            preferences[Keys.HISTORY_RETENTION_HOURS] =
+                SettingsSanitizer.normalizeHistoryRetentionHours(hours)
+        }
+    }
+
+    suspend fun setSmartStorageEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[Keys.SMART_STORAGE_ENABLED] = enabled }
+    }
+
+    suspend fun setSmartStorageGraceHours(hours: Int) {
+        dataStore.edit { preferences ->
+            preferences[Keys.SMART_STORAGE_GRACE_HOURS] =
+                SettingsSanitizer.normalizeSmartGraceHours(hours)
+        }
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DOWNLOAD_FOLDER_URI = stringPreferencesKey("download_folder_uri")
@@ -129,5 +154,8 @@ class SettingsRepository(context: Context) {
         val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val LAST_PROMPTED_UPDATE_VERSION = stringPreferencesKey("last_prompted_update_version")
+        val HISTORY_RETENTION_HOURS = intPreferencesKey("history_retention_hours")
+        val SMART_STORAGE_ENABLED = booleanPreferencesKey("smart_storage_enabled")
+        val SMART_STORAGE_GRACE_HOURS = intPreferencesKey("smart_storage_grace_hours")
     }
 }

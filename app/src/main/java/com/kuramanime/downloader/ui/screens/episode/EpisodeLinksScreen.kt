@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,9 @@ fun EpisodeLinksScreen(
     animeTitle: String,
     episodeNumber: Int,
     posterUrl: String? = null,
+    autoPlay: Boolean = false,
+    preferredQuality: String = "",
+    preferredMirror: String = "",
     onPlay: (EpisodeMirror) -> Unit
 ) {
     val viewModel: EpisodeLinksViewModel = viewModel(
@@ -65,16 +69,30 @@ fun EpisodeLinksScreen(
             episodeUrl = episodeUrl,
             animeTitle = animeTitle,
             episodeNumber = episodeNumber,
-            posterUrl = posterUrl
+            posterUrl = posterUrl,
+            autoPlay = autoPlay,
+            preferredQuality = preferredQuality,
+            preferredMirror = preferredMirror
         )
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val queuedMessage = stringResource(R.string.episode_links_queued)
     val error = state.error
+    val autoPlayMirror = state.autoPlayMirror
+
+    // Episode berikutnya langsung diputar tanpa menunggu pengguna memilih
+    // ulang mirror. Penanda dikonsumsi dulu agar kembali dari pemutar tidak
+    // memicu pemutaran berulang.
+    LaunchedEffect(autoPlayMirror) {
+        if (autoPlayMirror != null) {
+            viewModel.consumeAutoPlay()
+            onPlay(autoPlayMirror)
+        }
+    }
 
     when {
-        state.isLoading -> EpisodeLinksLoading(state)
+        state.isLoading -> EpisodeLinksLoading(state, autoPlay)
         state.timedOut -> ErrorScreen(
             message = stringResource(R.string.episode_links_timeout),
             onRetry = viewModel::load
@@ -109,7 +127,7 @@ fun EpisodeLinksScreen(
  * jaringan lambat, bukan langsung menampilkan "tautan belum tersedia".
  */
 @Composable
-private fun EpisodeLinksLoading(state: EpisodeLinksUiState) {
+private fun EpisodeLinksLoading(state: EpisodeLinksUiState, autoPlay: Boolean = false) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -141,6 +159,15 @@ private fun EpisodeLinksLoading(state: EpisodeLinksUiState) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (autoPlay) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.episode_links_autoplay_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center
+            )
+        }
         Spacer(Modifier.height(22.dp))
         StageNote(text = stringResource(R.string.episode_links_loading_note))
     }

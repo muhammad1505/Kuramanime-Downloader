@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.kuramanime.downloader.data.remote.EpisodeLoadStage
 import com.kuramanime.downloader.data.remote.EpisodeMirror
 import com.kuramanime.downloader.data.remote.LinksNotReadyException
+import com.kuramanime.downloader.data.remote.MediaResolver
+import com.kuramanime.downloader.data.remote.choosePlayableMirror
 import com.kuramanime.downloader.data.repository.AnimeRepository
 import com.kuramanime.downloader.data.repository.DownloadRepository
 import com.kuramanime.downloader.data.repository.DownloadRequest
@@ -26,16 +28,22 @@ data class EpisodeLinksUiState(
     val mirrors: List<EpisodeMirror> = emptyList(),
     /** Seluruh jatah waktu pemuatan habis sebelum ada jawaban pasti. */
     val timedOut: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    /** Satu kali pakai: mirror yang harus langsung diputar. */
+    val autoPlayMirror: EpisodeMirror? = null
 )
 
 class EpisodeLinksViewModel(
     private val repository: AnimeRepository,
     private val downloads: DownloadRepository,
+    private val resolver: MediaResolver,
     private val animeTitle: String,
     private val episodeNumber: Int,
     private val episodeUrl: String,
-    private val posterUrl: String?
+    private val posterUrl: String?,
+    private val autoPlay: Boolean = false,
+    private val preferredQuality: String = "",
+    private val preferredMirror: String = ""
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(EpisodeLinksUiState())
     val uiState: StateFlow<EpisodeLinksUiState> = _uiState.asStateFlow()
@@ -51,7 +59,8 @@ class EpisodeLinksViewModel(
         loadJob = viewModelScope.launch {
             _uiState.value = EpisodeLinksUiState(
                 isLoading = true,
-                totalAttempts = TOTAL_ATTEMPTS
+                totalAttempts = TOTAL_ATTEMPTS,
+                autoPlayMirror = null
             )
 
             // Batas waktu total membuat layar tidak berputar selamanya saat
@@ -84,8 +93,30 @@ class EpisodeLinksViewModel(
                     _uiState.update { current -> current.copy(stage = stage) }
                 }
                 if (mirrors.any { it.url != null }) {
-                    _uiState.update {
-                        it.copy(isLoading = false, mirrors = mirrors, error = null)
+                    if (autoPlay) {
+                        // Pilih server sebelum daftar tampil agar pengguna tidak
+                        // sempat menekan mirror lain saat pemilihan berjalan.
+                        val chosen = choosePlayableMirror(
+                            mirrors = mirrors,
+                            preferredQuality = preferredQuality,
+                            preferredMirror = preferredMirror,
+                            canPlay = resolver::canPlay,
+                            latencyOf = resolver::latencyMs
+                        )
+                        _uiState.update {
+                            it.copy(
+                                // Tetap tampilkan layar memuat sampai pemutar
+                                // dibuka agar daftar tautan tidak berkedip.
+                                isLoading = chosen == null,
+                                mirrors = mirrors,
+                                error = null,
+                                autoPlayMirror = chosen
+                            )
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(isLoading = false, mirrors = mirrors, error = null)
+                        }
                     }
                     return
                 }
@@ -110,6 +141,11 @@ class EpisodeLinksViewModel(
         _uiState.update {
             it.copy(isLoading = false, error = if (notReady) null else lastError)
         }
+    }
+
+    /** Dipanggil layar setelah mirror otomatis diserahkan ke pemutar. */
+    fun consumeAutoPlay() {
+        _uiState.update { it.copy(autoPlayMirror = null) }
     }
 
     fun download(mirror: EpisodeMirror) {

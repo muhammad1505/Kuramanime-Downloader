@@ -90,4 +90,11 @@ interface DownloadDao {
 
     @Query("DELETE FROM downloads WHERE status = :status")
     suspend fun deleteByStatus(status: DownloadStatus)
+
+    /** Baris unduhan selesai yang lebih lama dari batas retensi. */
+    @Query("DELETE FROM downloads WHERE status = :status AND updatedAt < :cutoff")
+    suspend fun deleteOlderThan(status: DownloadStatus, cutoff: Long): Int
+
+    @Query("DELETE FROM downloads WHERE status = :status AND fileName = :fileName")
+    suspend fun deleteByFileName(status: DownloadStatus, fileName: String): Int
 }

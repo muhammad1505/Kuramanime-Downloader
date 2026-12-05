@@ -51,6 +51,15 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setSubscriptionIntervalHours(hours: Int) =
         update { repository.setSubscriptionIntervalHours(hours) }
 
+    fun setHistoryRetentionHours(hours: Int) =
+        update { repository.setHistoryRetentionHours(hours) }
+
+    fun setSmartStorageEnabled(enabled: Boolean) =
+        update { repository.setSmartStorageEnabled(enabled) }
+
+    fun setSmartStorageGraceHours(hours: Int) =
+        update { repository.setSmartStorageGraceHours(hours) }
+
     fun clearWriteError() {
         _writeError.value = null
     }

@@ -82,6 +82,8 @@ fun SettingsScreen(
     var showSourceDialog by remember { mutableStateOf(false) }
     var showIntervalDialog by remember { mutableStateOf(false) }
     var showConnectionsDialog by remember { mutableStateOf(false) }
+    var showRetentionDialog by remember { mutableStateOf(false) }
+    var showGraceDialog by remember { mutableStateOf(false) }
     var pendingConnections by remember { mutableFloatStateOf(3f) }
 
     val folderPicker = rememberLauncherForActivityResult(
@@ -189,6 +191,34 @@ fun SettingsScreen(
             )
         }
 
+        SettingsSection(title = stringResource(R.string.settings_storage_title)) {
+            SettingsRow(
+                iconRes = R.drawable.ic_history,
+                title = stringResource(R.string.settings_history_retention),
+                value = retentionLabel(settings.historyRetentionHours),
+                subtitle = stringResource(R.string.settings_history_retention_note),
+                onClick = { showRetentionDialog = true }
+            )
+            SettingsDivider()
+            SettingsSwitchRow(
+                iconRes = R.drawable.ic_delete,
+                title = stringResource(R.string.settings_smart_storage),
+                subtitle = stringResource(R.string.settings_smart_storage_note),
+                checked = settings.smartStorageEnabled,
+                onCheckedChange = viewModel::setSmartStorageEnabled
+            )
+            if (settings.smartStorageEnabled) {
+                SettingsDivider()
+                SettingsRow(
+                    iconRes = R.drawable.ic_schedule,
+                    title = stringResource(R.string.settings_smart_grace),
+                    value = retentionLabel(settings.smartStorageGraceHours),
+                    subtitle = stringResource(R.string.settings_smart_grace_note),
+                    onClick = { showGraceDialog = true }
+                )
+            }
+        }
+
         SettingsSection(title = stringResource(R.string.settings_update_title)) {
             SettingsRow(
                 iconRes = R.drawable.ic_refresh,
@@ -286,6 +316,34 @@ fun SettingsScreen(
             onSelect = { value ->
                 viewModel.setDefaultSource(value)
                 showSourceDialog = false
+            }
+        )
+    }
+
+    if (showRetentionDialog) {
+        RetentionDialog(
+            title = stringResource(R.string.settings_history_retention_dialog_title),
+            note = stringResource(R.string.settings_history_retention_dialog_note),
+            current = settings.historyRetentionHours,
+            options = SettingsSanitizer.HISTORY_RETENTION_OPTIONS,
+            onDismiss = { showRetentionDialog = false },
+            onSelect = { hours ->
+                viewModel.setHistoryRetentionHours(hours)
+                showRetentionDialog = false
+            }
+        )
+    }
+
+    if (showGraceDialog) {
+        RetentionDialog(
+            title = stringResource(R.string.settings_smart_grace_dialog_title),
+            note = stringResource(R.string.settings_smart_grace_dialog_note),
+            current = settings.smartStorageGraceHours,
+            options = SettingsSanitizer.SMART_GRACE_OPTIONS,
+            onDismiss = { showGraceDialog = false },
+            onSelect = { hours ->
+                viewModel.setSmartStorageGraceHours(hours)
+                showGraceDialog = false
             }
         )
     }
@@ -773,6 +831,58 @@ private fun SourceOption(label: String, selected: Boolean, onClick: () -> Unit) 
         Spacer(Modifier.width(8.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+@Composable
+private fun retentionLabel(hours: Int): String = when {
+    hours <= 0 -> stringResource(R.string.settings_retention_off)
+    hours % 24 == 0 -> stringResource(R.string.settings_retention_days, hours / 24)
+    else -> stringResource(R.string.settings_retention_hours, hours)
+}
+
+@Composable
+private fun RetentionDialog(
+    title: String,
+    note: String,
+    current: Int,
+    options: List<Int>,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                options.forEach { hours ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(hours) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = current == hours, onClick = { onSelect(hours) })
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = retentionLabel(hours),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
+    )
 }
 
 private fun qualityTypeOf(value: String?): String? {

@@ -112,12 +112,14 @@ import androidx.media3.ui.PlayerView
 import com.kuramanime.downloader.R
 import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.preferences.PlaybackPositionStore
+import com.kuramanime.downloader.data.preferences.PlaybackSourceStore
 import com.kuramanime.downloader.data.remote.AnimeEpisode
 import com.kuramanime.downloader.data.remote.MediaResolver
 import com.kuramanime.downloader.data.remote.ResolvedMedia
 import com.kuramanime.downloader.data.remote.SITE_USER_AGENT
 import com.kuramanime.downloader.data.repository.AnimeRepository
 import com.kuramanime.downloader.data.repository.WatchProgressRepository
+import com.kuramanime.downloader.data.smartstorage.SmartStorageManager
 import com.kuramanime.downloader.ui.components.EmptyStateScreen
 import com.kuramanime.downloader.ui.components.ErrorScreen
 import com.kuramanime.downloader.ui.components.LoadingScreen
@@ -139,6 +141,8 @@ private const val SEEK_STEP_MS = 10_000L
 private const val SEEK_SWIPE_MS = 90_000f
 private const val LANDSCAPE_START_MS = 1_500L
 private const val MAX_SUBTITLE_SYNC_MS = 5_000L
+// Dianggap selesai ditonton saat tersisa paling banyak 15 detik.
+private const val FINISH_MARGIN_MS = 15_000L
 private const val TAG = "Player"
 
 /** Label singkat untuk log tanpa menulis URL panjang berulang kali. */
@@ -221,12 +225,16 @@ fun PlayerScreen(
     animeUrl: String = "",
     isLocal: Boolean = false,
     fileSizeBytes: Long = 0L,
+    mirrorLabel: String = "",
+    downloadId: Long = 0L,
     positions: PlaybackPositionStore,
+    playbackSources: PlaybackSourceStore,
     watchProgress: WatchProgressRepository,
+    smartStorage: SmartStorageManager,
     resolver: MediaResolver,
     animeRepository: AnimeRepository,
     logger: FileLogger,
-    onOpenEpisode: (AnimeEpisode, String, String?, String) -> Unit,
+    onPlayEpisode: (AnimeEpisode) -> Unit,
     onBack: () -> Unit
 ) {
     if (url.isBlank()) {
@@ -279,11 +287,15 @@ fun PlayerScreen(
             animeUrl = animeUrl,
             isLocal = isLocal,
             fileSizeBytes = fileSizeBytes,
+            mirrorLabel = mirrorLabel,
+            downloadId = downloadId,
             positions = positions,
+            playbackSources = playbackSources,
             watchProgress = watchProgress,
+            smartStorage = smartStorage,
             animeRepository = animeRepository,
             logger = logger,
-            onOpenEpisode = onOpenEpisode,
+            onPlayEpisode = onPlayEpisode,
             onBack = onBack
         )
     }
@@ -300,11 +312,15 @@ private fun PlayerContent(
     animeUrl: String,
     isLocal: Boolean,
     fileSizeBytes: Long,
+    mirrorLabel: String,
+    downloadId: Long,
     positions: PlaybackPositionStore,
+    playbackSources: PlaybackSourceStore,
     watchProgress: WatchProgressRepository,
+    smartStorage: SmartStorageManager,
     animeRepository: AnimeRepository,
     logger: FileLogger,
-    onOpenEpisode: (AnimeEpisode, String, String?, String) -> Unit,
+    onPlayEpisode: (AnimeEpisode) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -387,6 +403,9 @@ private fun PlayerContent(
     var episodesFailed by remember { mutableStateOf(false) }
     var episodesOpen by remember { mutableStateOf(false) }
     var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
+    // Satu berkas cukup ditandai sekali per pemutaran agar waktu tonton tidak
+    // terus diperbarui selama pemutar masih terbuka.
+    var watchedMarked by remember(media.url) { mutableStateOf(false) }
     var rotationHandedOff by rememberSaveable { mutableStateOf(false) }
     val playerViewRef = remember { mutableStateOf<PlayerView?>(null) }
 
@@ -528,6 +547,17 @@ private fun PlayerContent(
         positionMs = target
     }
 
+    fun markWatchedIfNeeded() {
+        if (!isLocal || watchedMarked) return
+        watchedMarked = true
+        smartStorage.markWatchedAsync(
+            uri = media.url,
+            title = title,
+            sizeBytes = fileSizeBytes,
+            downloadId = downloadId
+        )
+    }
+
     fun saveProgress(force: Boolean = false) {
         val duration = exoPlayer.duration
         if (duration <= 0L) {
@@ -536,6 +566,9 @@ private fun PlayerContent(
         val position = exoPlayer.currentPosition
         if (!force && !exoPlayer.isPlaying) {
             return
+        }
+        if (isLocal && duration - position <= FINISH_MARGIN_MS) {
+            markWatchedIfNeeded()
         }
         positions.saveAsync(positionKey, position, duration)
         if (resumeKey.isNotBlank() && title.isNotBlank()) {
@@ -551,6 +584,9 @@ private fun PlayerContent(
     }
 
     fun saveCompleted() {
+        if (isLocal) {
+            markWatchedIfNeeded()
+        }
         positions.saveAsync(positionKey, 0L, 0L)
         if (resumeKey.isNotBlank() && title.isNotBlank()) {
             watchProgress.saveAsync(
@@ -571,7 +607,7 @@ private fun PlayerContent(
     }
 
     fun playEpisode(episode: AnimeEpisode) {
-        onOpenEpisode(episode, title, posterUrl.takeIf { it.isNotBlank() }, animeUrl)
+        onPlayEpisode(episode)
     }
 
     fun setSleep(minutes: Int) {
@@ -751,6 +787,17 @@ private fun PlayerContent(
             saveProgress(force = true)
             exoPlayer.removeListener(listener)
             exoPlayer.release()
+        }
+    }
+
+    LaunchedEffect(media.url, resumeKey) {
+        if (!isLocal && resumeKey.isNotBlank()) {
+            playbackSources.saveAsync(
+                episodeUrl = resumeKey,
+                url = media.url,
+                quality = quality,
+                mirror = mirrorLabel
+            )
         }
     }
 

@@ -11,6 +11,7 @@ import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.annotation.RequiresApi
 import com.kuramanime.downloader.data.log.FileLogger
@@ -578,6 +579,58 @@ class DownloadStorage(
             deleteFileNamed(appRoot, fileName)
         }
         cleanupEmptyTitleFolder(folderUri, animeTitle)
+    }
+
+    /**
+     * Ukuran berkas saat ini, atau -1 bila tidak bisa dibaca/hilang. Dipakai
+     * pembersihan otomatis agar berkas hanya dihapus saat ukurannya masih sama
+     * dengan yang tercatat ketika selesai ditonton.
+     */
+    fun sizeOf(uriString: String): Long {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return -1L
+        return when (uri.scheme) {
+            "content" -> {
+                val fromResolver = runCatching {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+                }.getOrNull()
+                fromResolver?.takeIf { it >= 0L }
+                    ?: runCatching {
+                        context.contentResolver.query(
+                            uri,
+                            arrayOf(OpenableColumns.SIZE),
+                            null,
+                            null,
+                            null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
+                        }
+                    }.getOrNull()
+                    ?: -1L
+            }
+            else -> {
+                val file = uri.path?.let(::File)
+                if (file != null && file.isFile) file.length() else -1L
+            }
+        }
+    }
+
+    /** Nama tampilan berkas untuk URI konten atau jalur file. */
+    fun displayName(uriString: String): String? {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return null
+        return when (uri.scheme) {
+            "content" -> runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
+                }
+            }.getOrNull()
+            else -> uri.path?.let(::File)?.name
+        }
     }
 
     /**

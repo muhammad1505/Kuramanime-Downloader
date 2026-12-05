@@ -16,5 +16,11 @@ data class AppSettings(
     /** Waktu pengecekan pembaruan aplikasi terakhir, 0 bila belum pernah. */
     val lastUpdateCheck: Long = 0L,
     /** Versi rilis yang sudah pernah ditawarkan agar tidak ditanya berulang. */
-    val lastPromptedUpdateVersion: String? = null
+    val lastPromptedUpdateVersion: String? = null,
+    /** Umur maksimal riwayat unduhan selesai, 0 berarti disimpan terus. */
+    val historyRetentionHours: Int = 0,
+    /** Hapus berkas video yang sudah selesai ditonton setelah masa tenggang. */
+    val smartStorageEnabled: Boolean = false,
+    /** Masa tenggang Smart Storage setelah video selesai ditonton, dalam jam. */
+    val smartStorageGraceHours: Int = SettingsSanitizer.DEFAULT_SMART_GRACE_HOURS
 )

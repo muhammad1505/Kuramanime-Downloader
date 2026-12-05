@@ -37,6 +37,9 @@ class MediaResolver(
     private val logger: FileLogger
 ) {
     private val gofileResolver = GofileResolver(client, logger)
+    private val probeClient = client.newBuilder()
+        .callTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
 
     /**
      * Apakah tautan mirror ini bisa diputar langsung di aplikasi.
@@ -59,6 +62,25 @@ class MediaResolver(
             return true
         }
         return DIRECT_MEDIA_PATH.containsMatchIn(url.lowercase())
+    }
+
+    /**
+     * Waktu respons host dalam milidetik, atau null bila tidak bisa dihubungi.
+     * Dipakai saat memilih server pengganti; HEAD yang ditolak server tetap
+     * dihitung sebagai host yang merespons selama bukan galat server.
+     */
+    suspend fun latencyMs(url: String): Long? = withContext(Dispatchers.IO) {
+        val started = System.nanoTime()
+        runCatching {
+            val request = Request.Builder()
+                .url(url)
+                .head()
+                .header("User-Agent", SITE_USER_AGENT)
+                .build()
+            probeClient.newCall(request).execute().use { response ->
+                response.code < 500
+            }
+        }.getOrNull()?.let { (System.nanoTime() - started) / 1_000_000L }
     }
 
     /** @throws SiteException bila tautan halaman tidak bisa diubah menjadi media. */

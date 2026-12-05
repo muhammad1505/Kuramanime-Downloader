@@ -6,6 +6,7 @@ import com.kuramanime.downloader.data.local.KuramaDatabase
 import com.kuramanime.downloader.data.log.FileLogger
 import com.kuramanime.downloader.data.log.LogRepository
 import com.kuramanime.downloader.data.preferences.PlaybackPositionStore
+import com.kuramanime.downloader.data.preferences.PlaybackSourceStore
 import com.kuramanime.downloader.data.preferences.SettingsRepository
 import com.kuramanime.downloader.data.remote.EpisodeLinkCache
 import com.kuramanime.downloader.data.remote.EpisodeLinkLoader
@@ -19,6 +20,8 @@ import com.kuramanime.downloader.data.repository.PosterBackfill
 import com.kuramanime.downloader.data.repository.SubscriptionChecker
 import com.kuramanime.downloader.data.repository.SubscriptionRepository
 import com.kuramanime.downloader.data.repository.WatchProgressRepository
+import com.kuramanime.downloader.data.smartstorage.SmartStorageManager
+import com.kuramanime.downloader.data.smartstorage.WatchedFileStore
 import com.kuramanime.downloader.data.update.UpdateChecker
 import com.kuramanime.downloader.data.update.UpdateInstaller
 import com.kuramanime.downloader.downloader.DownloadEngine
@@ -33,6 +36,7 @@ class AppContainer(context: Context) {
     val database = KuramaDatabase.create(appContext)
     val settingsRepository = SettingsRepository(appContext)
     val playbackPositions = PlaybackPositionStore(appContext)
+    val playbackSources = PlaybackSourceStore(appContext)
     val httpClient = KuramaHttpClient(logger = logger)
     /**
      * Transfer berkas besar tidak boleh memakai `callTimeout` 60 detik milik
@@ -76,6 +80,15 @@ class AppContainer(context: Context) {
     )
     val downloadRepository = DownloadRepository(database.downloadDao(), downloadEngine)
     val downloadStorage = DownloadStorage(appContext, logger)
+    val historyRepository = HistoryRepository(database.historyDao())
+    val smartStorageManager = SmartStorageManager(
+        store = WatchedFileStore(appContext),
+        storage = downloadStorage,
+        downloads = downloadRepository,
+        history = historyRepository,
+        settings = settingsRepository,
+        logger = logger
+    )
     val subscriptionRepository = SubscriptionRepository(database.subscriptionDao())
     val subscriptionNotifications = SubscriptionNotifications(appContext)
     val subscriptionChecker = SubscriptionChecker(
@@ -86,7 +99,6 @@ class AppContainer(context: Context) {
         notifications = subscriptionNotifications,
         logger = logger
     )
-    val historyRepository = HistoryRepository(database.historyDao())
     val posterBackfill = PosterBackfill(
         downloadDao = database.downloadDao(),
         historyDao = database.historyDao(),
