@@ -76,6 +76,7 @@ class KuramaApplication : Application(), ImageLoaderFactory {
         // bisa membesar mengikuti kapasitas penyimpanan perangkat.
         val memoryCacheBytes = (Runtime.getRuntime().maxMemory() / 5)
             .coerceAtMost(MAX_MEMORY_CACHE_BYTES)
+            .toInt()
         return ImageLoader.Builder(this)
             .okHttpClient(client)
             .crossfade(true)
